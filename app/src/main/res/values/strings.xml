@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">NoteShot</string>
+    <string name="tile_label">Capture</string>
+
+    <string name="capture_notification_channel">Capture</string>
+    <string name="capture_notification_text">Capturing the screen…</string>
+    <string name="capture_denied">Capture permission denied.</string>
+    <string name="capture_failed">Could not capture the screen.</string>
+    <string name="capture_quick_saved">Capture saved to “%1$s” and copied.</string>
+
+    <string name="session_notification_title">Active session · %1$s</string>
+    <string name="session_notification_ready">Ready to capture without repeated dialogs</string>
+    <string name="session_action_capture">Capture</string>
+    <string name="session_action_stop">Stop</string>
+    <string name="session_started_toast">Quick capture session started.</string>
+    <string name="session_banner_title">Active session · %1$s</string>
+
+    <string name="edge_notification_channel">Edge handle</string>
+    <string name="edge_notification_text">Edge handle active for quick captures</string>
+    <string name="edge_notification_hide">Hide</string>
+
+    <string name="gesture_pad_hint_quick">○ Capture &amp; edit  ·  ✕ Quick capture</string>
+    <string name="gesture_pad_hint_editor">○ or ✕ Capture &amp; edit</string>
+    <string name="gesture_pad_hint_cancel">○ Capture &amp; edit  ·  ✕ Cancel</string>
+    <string name="gesture_pad_second_stroke">Draw the second diagonal for ✕</string>
+    <string name="gesture_pad_retry">Draw a circle ○ or a cross X</string>
+
+    <string name="capture_settings_open">Quick capture &amp; gestures</string>
+    <string name="capture_settings_title">Quick capture &amp; gestures</string>
+    <string name="session_section_title">Session without repeated prompts</string>
+    <string name="session_active_subtitle">Project “%1$s” · %2$d captures in this session</string>
+    <string name="session_inactive_subtitle">Grant system permission once and take consecutive captures without extra dialogs.</string>
+    <string name="session_start">Start session</string>
+    <string name="session_stop">Stop session</string>
+    <string name="session_keep_label">Keep session after capture</string>
+    <string name="session_keep_helper">Keeps permission active between captures until you tap Stop.</string>
+
+    <string name="edge_section_title">Floating edge handle</string>
+    <string name="edge_enable_label">Enable edge handle</string>
+    <string name="edge_enable_helper">Works over any app with a quiet notification.</string>
+    <string name="edge_permission_title">Display over other apps</string>
+    <string name="edge_permission_message">To use the edge handle or the ○ / ✕ gesture pad over any screen, allow NoteShot to display over other apps.</string>
+    <string name="edge_permission_confirm">Open Settings</string>
+    <string name="edge_mode_label">Handle mode</string>
+    <string name="edge_mode_swipe">Swipe</string>
+    <string name="edge_mode_gesture_pad">Draw ○ / ✕</string>
+    <string name="edge_cross_action_label">Action for ✕ (○ always opens editor)</string>
+    <string name="edge_cross_quick_save">Quick save</string>
+    <string name="edge_cross_open_editor">Open editor</string>
+    <string name="edge_cross_cancel">Cancel</string>
+    <string name="edge_side_label">Screen edge</string>
+    <string name="edge_side_left">Left</string>
+    <string name="edge_side_right">Right</string>
+    <string name="edge_position_label">Vertical position</string>
+    <string name="edge_height_label">Handle height</string>
+    <string name="edge_opacity_label">Opacity</string>
+    <string name="edge_reposition_hint">Tip: long-press the handle over any app to drag it up or down.</string>
+    <string name="haptics_label">Haptic feedback</string>
+    <string name="share_tip_title">Zero extra permissions</string>
+    <string name="share_tip_body">You can also use the Quick Settings tile or your phone\'s native screenshot gesture and choose Share → NoteShot.</string>
+
+    <string name="editor_close">Close</string>
+    <string name="editor_undo">Undo</string>
+    <string name="editor_redo">Redo</string>
+    <string name="editor_save">Save</string>
+    <string name="editor_load_failed">Could not open the capture.</string>
+    <string name="editor_save_failed">Could not save. Check the free space on the device.</string>
+    <string name="editor_saving">Saving…</string>
+    <string name="editor_saved_copied">Capture saved and copied to the clipboard.</string>
+    <string name="editor_discard_title">Discard changes?</string>
+    <string name="editor_discard_message">Unsaved annotations will be lost.</string>
+    <string name="editor_discard_confirm">Discard</string>
+    <string name="editor_keep_editing">Keep editing</string>
+
+    <string name="tool_text">Text</string>
+    <string name="tool_pen">Pen</string>
+    <string name="tool_select">Select</string>
+    <string name="tool_number">Number</string>
+    <string name="tool_arrow">Arrow</string>
+    <string name="tool_rect">Box</string>
+    <string name="tool_blur">Hide</string>
+    <string name="tool_crop">Crop</string>
+    <string name="zoom_reset">Fit</string>
+    <string name="crop_clear">Remove crop</string>
+    <string name="import_failed">Could not open the image.</string>
+
+    <string name="select_lasso">Lasso</string>
+    <string name="select_rect">Rectangle</string>
+    <string name="sel_move">Move</string>
+    <string name="sel_duplicate">Duplicate</string>
+    <string name="sel_cut">Cut</string>
+    <string name="sel_paste">Paste</string>
+    <string name="sel_delete">Delete</string>
+    <string name="sel_confirm">Confirm</string>
+    <string name="sel_transparent">Transparent</string>
+
+    <string name="projects_title">Projects</string>
+    <string name="projects_empty">No projects. Create one with the “+” button or capture with the tile.</string>
+    <plurals name="capture_count">
+        <item quantity="one">%d capture</item>
+        <item quantity="other">%d captures</item>
+    </plurals>
+    <string name="project_active">Active</string>
+    <string name="project_updated">Last updated: %s</string>
+    <string name="project_exported">Exported: %s</string>
+    <string name="project_new">New project</string>
+    <string name="project_new_title">New project</string>
+    <string name="project_rename_title">Rename project</string>
+    <string name="project_name_label">Name</string>
+    <string name="project_create">Create</string>
+    <string name="project_save_name">Save</string>
+    <string name="project_rename">Rename</string>
+    <string name="project_set_active">Set as active</string>
+    <string name="project_delete">Delete</string>
+    <string name="project_more">More actions</string>
+    <string name="project_delete_title">Delete the project?</string>
+    <string name="project_delete_message">“%1$s” and all its captures will be deleted. This cannot be undone.</string>
+    <string name="cancel">Cancel</string>
+    <string name="back">Back</string>
+    <string name="project_empty_captures">No captures. Use the tile or the “Capture” button.</string>
+    <string name="project_capture_button">Capture</string>
+    <string name="project_export">Export</string>
+    <string name="capture_item_description">Capture %d</string>
+    <string name="capture_caption">Caption</string>
+    <string name="capture_caption_label">What to do in this step</string>
+    <string name="capture_move_earlier">Move earlier</string>
+    <string name="capture_move_later">Move later</string>
+    <string name="capture_share">Share</string>
+    <string name="capture_share_chooser">Share capture</string>
+    <string name="capture_delete">Delete</string>
+    <string name="capture_delete_title">Delete the capture?</string>
+    <string name="capture_delete_message">Capture %d will be deleted. This cannot be undone.</string>
+
+    <string name="export_share">Share</string>
+    <string name="export_delete_after">Delete this project\'s captures after exporting</string>
+    <string name="export_save">Save to device</string>
+    <string name="export_format_zip">ZIP of images</string>
+    <string name="export_format_pdf">PDF guide</string>
+    <string name="export_helper">When saving to the device, captures are deleted as soon as the file is written. When sharing, the app asks first, because it cannot know whether the share arrived.</string>
+    <string name="export_saved">Export saved.</string>
+    <plurals name="export_saved_deleted">
+        <item quantity="one">Export saved. %d capture deleted.</item>
+        <item quantity="other">Export saved. %d captures deleted.</item>
+    </plurals>
+    <string name="export_failed">Could not export.</string>
+    <string name="export_share_chooser">Share captures</string>
+    <string name="export_share_images">Share images with notes</string>
+    <string name="export_share_images_many">Some chat apps accept only %d files per chat. For more captures, use the PDF guide.</string>
+    <plurals name="export_share_images_text">
+        <item quantity="one">%d screenshot. The drawn marks point to what needs review or fixing.</item>
+        <item quantity="other">%d screenshots in capture order. The drawn marks point to what needs review or fixing.</item>
+    </plurals>
+    <plurals name="export_confirm_delete">
+        <item quantity="one">Delete this project\'s capture? This cannot be undone.</item>
+        <item quantity="other">Delete the %d captures in this project? This cannot be undone.</item>
+    </plurals>
+    <string name="export_keep">Keep</string>
+
+    <string name="width_thin">Thin</string>
+    <string name="width_medium">Medium</string>
+    <string name="width_thick">Thick</string>
+
+    <string name="color_red">Red</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_green">Green</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_black">Black</string>
+    <string name="color_white">White</string>
+</resources>

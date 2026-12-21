@@ -1,0 +1,550 @@
+package dev.noteshot.app.editor
+
+import android.graphics.Paint
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import dev.noteshot.app.NoteShotApp
+import dev.noteshot.app.R
+import dev.noteshot.app.model.Pt
+import dev.noteshot.app.model.Viewport
+import dev.noteshot.app.ui.Haptics
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Maps between view coordinates and image pixels. Starts fitted to the view; pinch changes [zoom]
+ * and the offsets. Values are observable state, so drawing and gestures always read the current ones.
+ */
+@Stable
+internal class Fit(private val viewW: Int, private val viewH: Int, private val imgW: Int, private val imgH: Int) {
+    private val fitScale = min(viewW / imgW.toFloat(), viewH / imgH.toFloat())
+    var zoom by mutableFloatStateOf(1f); private set
+    var ox by mutableFloatStateOf((viewW - imgW * fitScale) / 2f); private set
+    var oy by mutableFloatStateOf((viewH - imgH * fitScale) / 2f); private set
+    val s: Float get() = fitScale * zoom
+
+    fun toImage(p: Offset) = Pt((p.x - ox) / s, (p.y - oy) / s)
+
+    fun transform(centroid: Offset, pan: Offset, factor: Float) {
+        val z = (zoom * factor).coerceIn(1f, Viewport.MAX_ZOOM)
+        val k = z / zoom
+        val nx = Viewport.zoomAbout(ox, centroid.x, k) + pan.x
+        val ny = Viewport.zoomAbout(oy, centroid.y, k) + pan.y
+        zoom = z
+        ox = Viewport.clampOffset(nx, viewW.toFloat(), imgW * fitScale * z)
+        oy = Viewport.clampOffset(ny, viewH.toFloat(), imgH * fitScale * z)
+    }
+
+    fun reset() = transform(Offset.Zero, Offset.Zero, 1f / zoom)
+}
+
+const val CANVAS_TAG = "editor_canvas"
+
+private val PALETTE = listOf(
+    0xFFE53935.toInt() to R.string.color_red,
+    0xFFFDD835.toInt() to R.string.color_yellow,
+    0xFF43A047.toInt() to R.string.color_green,
+    0xFF1E88E5.toInt() to R.string.color_blue,
+    0xFF212121.toInt() to R.string.color_black,
+    0xFFFFFFFF.toInt() to R.string.color_white,
+)
+
+private val PEN_WIDTHS = listOf(
+    2f to R.string.width_thin,
+    4f to R.string.width_medium,
+    8f to R.string.width_thick,
+)
+
+@Composable
+fun EditorScreen(vm: EditorViewModel, onExit: () -> Unit, onSaved: () -> Unit) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val haptics = (context.applicationContext as NoteShotApp).prefs.settings.collectAsState().value.hapticsEnabled
+    var confirmDiscard by remember { mutableStateOf(false) }
+
+    val requestClose: () -> Unit = {
+        vm.commitText()
+        if (vm.dirty) confirmDiscard = true else vm.discard(onExit)
+    }
+    BackHandler { requestClose() }
+
+    LaunchedEffect(vm.loadFailed) {
+        if (vm.loadFailed) {
+            Toast.makeText(context, R.string.editor_load_failed, Toast.LENGTH_SHORT).show()
+            onExit()
+        }
+    }
+
+    LaunchedEffect(vm.saveFailed) {
+        if (vm.saveFailed > 0) Toast.makeText(context, R.string.editor_save_failed, Toast.LENGTH_LONG).show()
+    }
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar(
+                vm = vm,
+                haptics = haptics,
+                onClose = requestClose,
+                onSave = {
+                    Haptics.confirm(view, haptics)
+                    vm.save(onSaved)
+                },
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) { CanvasArea(vm, haptics) }
+            ToolOptions(vm, haptics)
+            ToolBar(vm, haptics)
+        }
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.editor_discard_title)) },
+            text = { Text(stringResource(R.string.editor_discard_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    Haptics.reject(view, haptics)
+                    confirmDiscard = false
+                    vm.discard(onExit)
+                }) {
+                    Text(stringResource(R.string.editor_discard_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) {
+                    Text(stringResource(R.string.editor_keep_editing))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TopBar(vm: EditorViewModel, haptics: Boolean, onClose: () -> Unit, onSave: () -> Unit) {
+    val view = LocalView.current
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClose) {
+            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.editor_close))
+        }
+        IconButton(onClick = { Haptics.tick(view, haptics); vm.undo() }, enabled = vm.canUndo) {
+            Icon(painterResource(R.drawable.ic_undo), stringResource(R.string.editor_undo))
+        }
+        IconButton(onClick = { Haptics.tick(view, haptics); vm.redo() }, enabled = vm.canRedo) {
+            Icon(painterResource(R.drawable.ic_redo), stringResource(R.string.editor_redo))
+        }
+        Spacer(Modifier.weight(1f))
+        Button(onClick = onSave, enabled = vm.base != null && !vm.saving, modifier = Modifier.padding(end = 8.dp)) {
+            Text(stringResource(if (vm.saving) R.string.editor_saving else R.string.editor_save))
+        }
+    }
+}
+
+@Composable
+private fun CanvasArea(vm: EditorViewModel, haptics: Boolean) {
+    val view = LocalView.current
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val bitmapPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
+    val density = LocalDensity.current.density
+    Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
+        val base = vm.base
+        if (base == null || size == IntSize.Zero) return@Box
+        val fit = remember(size, base.width, base.height) { Fit(size.width, size.height, base.width, base.height) }
+
+        Canvas(
+            Modifier.fillMaxSize().testTag(CANVAS_TAG).clipToBounds().pointerInput(fit) { zoomGestures(fit) }.pointerInput(vm.tool, fit, haptics) {
+                when (vm.tool) {
+                    Tool.Pen -> penGestures(vm, fit)
+                    Tool.Number -> detectTapGestures {
+                        Haptics.contextClick(view, haptics)
+                        vm.placeMarker(fit.toImage(it))
+                    }
+                    Tool.Text -> textGestures(vm, fit)
+                    Tool.Select -> selectGestures(vm, fit)
+                    Tool.Arrow, Tool.Rect, Tool.Blur, Tool.Crop -> dragGestures(vm, fit)
+                }
+            },
+        ) {
+            vm.liveVersion // subscribe to live stroke updates
+            vm.selLiveVersion
+            vm.dragVersion
+            drawIntoCanvas { c ->
+                val nc = c.nativeCanvas
+                nc.save()
+                nc.translate(fit.ox, fit.oy)
+                nc.scale(fit.s, fit.s)
+                nc.drawBitmap(base, 0f, 0f, bitmapPaint)
+                LayerRenderer.draw(nc, vm.layers, hiddenId = vm.textEdit?.id, pieces = vm.pieceCache, base = base)
+                if (vm.livePoints.isNotEmpty()) {
+                    LayerRenderer.drawStroke(nc, vm.livePoints.toList(), vm.liveColor, vm.liveWidth)
+                }
+                vm.crop?.let { drawCropShade(nc, it, base.width, base.height, density / fit.s) }
+                drawDragPreview(nc, vm, density / fit.s)
+                drawSelectionOverlay(nc, vm, fit, density)
+                nc.restore()
+            }
+        }
+        vm.textEdit?.let { TextOverlay(vm, it, fit) }
+        if (fit.zoom > 1.01f) {
+            FilledTonalButton(
+                onClick = {
+                    Haptics.tick(view, haptics)
+                    fit.reset()
+                },
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            ) {
+                Text(stringResource(R.string.zoom_reset))
+            }
+        }
+    }
+}
+
+/**
+ * Two fingers zoom and pan the canvas with any tool. It watches the initial pass, so once a second
+ * finger lands every change is consumed and the tool below drops whatever it was drawing. A stylus
+ * on screen never starts a zoom (the other contact is the palm).
+ */
+private suspend fun PointerInputScope.zoomGestures(fit: Fit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var zooming = false
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val pressed = event.changes.filter { it.pressed }
+            if (pressed.isEmpty()) break
+            val fingers = pressed.count { it.type == PointerType.Touch }
+            if (!zooming && fingers >= 2 && pressed.none { it.type == PointerType.Stylus }) zooming = true
+            if (zooming) {
+                if (fingers >= 2) fit.transform(event.calculateCentroid(), event.calculatePan(), event.calculateZoom())
+                event.changes.forEach { it.consume() }
+            }
+        }
+    }
+}
+
+/**
+ * Freehand stroke. Accepts stylus and finger. Once a stylus touches the screen the gesture follows
+ * only the stylus pointer, so palm contact is ignored; a touch stroke already in progress is
+ * discarded when the stylus lands (palm resting first, pen arriving second).
+ */
+private suspend fun PointerInputScope.penGestures(vm: EditorViewModel, fit: Fit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var activeId = down.id
+        var activeType = down.type
+        vm.strokeStart(fit.toImage(down.position))
+        down.consume()
+        var cancelled = false
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.changes.any { it.isConsumed }) {
+                cancelled = true
+                break
+            }
+            if (activeType != PointerType.Stylus) {
+                val stylus = event.changes.firstOrNull { it.type == PointerType.Stylus && it.pressed }
+                if (stylus != null) {
+                    vm.strokeCancel()
+                    activeId = stylus.id
+                    activeType = PointerType.Stylus
+                    vm.strokeStart(fit.toImage(stylus.position))
+                    stylus.consume()
+                    continue
+                }
+            }
+            val change = event.changes.firstOrNull { it.id == activeId } ?: break
+            if (!change.pressed) break
+            for (h in change.historical) vm.strokeMove(fit.toImage(h.position))
+            vm.strokeMove(fit.toImage(change.position))
+            change.consume()
+        }
+        if (cancelled) vm.strokeCancel() else vm.strokeEnd()
+    }
+}
+
+/** One-finger drag from corner to corner (arrow, rectangle, blur, crop). */
+private suspend fun PointerInputScope.dragGestures(vm: EditorViewModel, fit: Fit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        vm.dragStart(fit.toImage(down.position))
+        down.consume()
+        var cancelled = false
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.changes.any { it.isConsumed }) {
+                cancelled = true
+                break
+            }
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) break
+            vm.dragMove(fit.toImage(change.position))
+            change.consume()
+        }
+        if (cancelled) vm.dragCancel() else vm.dragEnd()
+    }
+}
+
+/** Tap empty space: new text box. Tap a text box: edit it. Drag a text box: move it. */
+private suspend fun PointerInputScope.textGestures(vm: EditorViewModel, fit: Fit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val start = fit.toImage(down.position)
+        val hit = vm.hitTestText(start)
+        var moved = false
+        var last = down.position
+        var cancelled = false
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.changes.any { it.isConsumed }) {
+                cancelled = true
+                break
+            }
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) {
+                change.consume()
+                break
+            }
+            if (!moved && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+            if (moved) {
+                if (hit != null) {
+                    val d = change.position - last
+                    vm.moveText(hit.id, d.x / fit.s, d.y / fit.s)
+                    change.consume()
+                }
+                last = change.position
+            }
+        }
+        when {
+            cancelled -> if (hit != null && moved) vm.endMove()
+            hit == null -> if (!moved) vm.beginTextNew(start)
+            moved -> vm.endMove()
+            else -> vm.beginTextEdit(hit)
+        }
+    }
+}
+
+@Composable
+private fun TextOverlay(vm: EditorViewModel, edit: TextEdit, fit: Fit) {
+    val focus = remember { FocusRequester() }
+    val density = LocalDensity.current
+    val fontSize = with(density) { (edit.size * fit.s).toSp() }
+    LaunchedEffect(vm.textSession) { focus.requestFocus() }
+    BasicTextField(
+        value = edit.text,
+        onValueChange = vm::updateText,
+        textStyle = TextStyle(color = Color(edit.color), fontSize = fontSize),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { vm.commitText() }),
+        cursorBrush = SolidColor(Color(edit.color)),
+        modifier = Modifier
+            .offset { IntOffset((fit.ox + edit.x * fit.s).roundToInt(), (fit.oy + edit.y * fit.s).roundToInt()) }
+            .focusRequester(focus)
+            .background(Color.Black.copy(alpha = 0.15f))
+            .border(1.dp, Color.White.copy(alpha = 0.7f))
+            .widthIn(min = 48.dp),
+    )
+}
+
+@Composable
+private fun ToolOptions(vm: EditorViewModel, haptics: Boolean) {
+    val view = LocalView.current
+    when (vm.tool) {
+        Tool.Pen, Tool.Arrow, Tool.Rect, Tool.Text -> StyleRow(vm, haptics)
+        Tool.Select -> SelectionBar(vm, haptics)
+        Tool.Crop -> Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Center) {
+            TextButton(
+                onClick = {
+                    Haptics.tick(view, haptics)
+                    vm.clearCrop()
+                },
+                enabled = vm.crop != null,
+            ) {
+                Text(stringResource(R.string.crop_clear))
+            }
+        }
+        Tool.Number, Tool.Blur -> Unit
+    }
+}
+
+/** Color and stroke width, always at hand for the tools that use them. */
+@Composable
+private fun StyleRow(vm: EditorViewModel, haptics: Boolean) {
+    val view = LocalView.current
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for ((c, label) in PALETTE) {
+            val selected = vm.color == c
+            val name = stringResource(label)
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .background(Color(c), CircleShape)
+                    .border(
+                        if (selected) 3.dp else 1.dp,
+                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        CircleShape,
+                    )
+                    .clip(CircleShape)
+                    .clickable {
+                        Haptics.tick(view, haptics)
+                        vm.selectColor(c)
+                    }
+                    .semantics { contentDescription = name },
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        for ((w, label) in PEN_WIDTHS) {
+            val selected = vm.widthDp == w
+            val name = stringResource(label)
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .border(
+                        if (selected) 3.dp else 1.dp,
+                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        CircleShape,
+                    )
+                    .clip(CircleShape)
+                    .clickable {
+                        Haptics.tick(view, haptics)
+                        vm.setWidth(w)
+                    }
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size((w * 2.5f).dp).background(Color(vm.color), CircleShape))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolBar(vm: EditorViewModel, haptics: Boolean) {
+    val view = LocalView.current
+    val items = listOf(
+        Triple(Tool.Pen, R.drawable.ic_edit, R.string.tool_pen),
+        Triple(Tool.Arrow, R.drawable.ic_arrow, R.string.tool_arrow),
+        Triple(Tool.Rect, R.drawable.ic_rectangle, R.string.tool_rect),
+        Triple(Tool.Text, R.drawable.ic_text_fields, R.string.tool_text),
+        Triple(Tool.Number, R.drawable.ic_counter_1, R.string.tool_number),
+        Triple(Tool.Blur, R.drawable.ic_blur, R.string.tool_blur),
+        Triple(Tool.Crop, R.drawable.ic_crop, R.string.tool_crop),
+        Triple(Tool.Select, R.drawable.ic_lasso_select, R.string.tool_select),
+    )
+    Surface(tonalElevation = 3.dp) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 2.dp, vertical = 6.dp),
+        ) {
+            for ((tool, icon, label) in items) {
+                val selected = vm.tool == tool
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .selectable(selected = selected, role = Role.Tab) {
+                            Haptics.tick(view, haptics)
+                            vm.selectTool(tool)
+                        }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(painterResource(icon), contentDescription = null)
+                    Text(
+                        stringResource(label),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
+            }
+        }
+    }
+}

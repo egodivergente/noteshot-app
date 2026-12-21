@@ -1,0 +1,238 @@
+package dev.noteshot.app.data
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import dev.noteshot.app.model.CaptureData
+import dev.noteshot.app.model.CaptureOrder
+import dev.noteshot.app.model.Layer
+import dev.noteshot.app.model.ProjectData
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+
+/**
+ * App-private storage. Layout:
+ * ```
+ * projects/<projectId>/project.json
+ * projects/<projectId>/<captureId>.json        capture metadata + layers
+ * projects/<projectId>/<captureId>.base.png    untouched capture
+ * projects/<projectId>/<captureId>.png         flattened result written on save
+ * projects/<projectId>/<captureId>.draft.json  unsaved layers (process-death recovery)
+ * ```
+ * All methods do blocking file IO; call them off the main thread when possible.
+ * Nothing here logs image data or text.
+ */
+class ProjectRepository(private val root: File) {
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val lock = Any()
+    private val layersSerializer = ListSerializer(Layer.serializer())
+
+    init {
+        root.mkdirs()
+    }
+
+    // ---- projects ----
+
+    fun getOrCreateActiveProject(): ProjectData {
+        synchronized(lock) {
+            val activeId = File(root, ACTIVE_FILE).takeIf { it.exists() }?.readText()?.trim()
+            val active = if (activeId.isNullOrEmpty()) null else readProject(activeId)
+            if (active != null) return active
+            val project = listProjects().firstOrNull { it.name == DEFAULT_PROJECT_NAME }
+                ?: createProject(DEFAULT_PROJECT_NAME)
+            setActive(project.id)
+            return project
+        }
+    }
+
+    fun listProjects(): List<ProjectData> =
+        (root.listFiles { f -> f.isDirectory } ?: emptyArray())
+            .mapNotNull { readProject(it.name) }
+            .sortedBy { it.createdAt }
+
+    fun createProject(name: String): ProjectData = synchronized(lock) {
+        val project = ProjectData(UUID.randomUUID().toString(), name, System.currentTimeMillis())
+        writeProject(project)
+        project
+    }
+
+    fun setActive(projectId: String) = synchronized(lock) {
+        writeAtomic(File(root, ACTIVE_FILE), projectId.toByteArray())
+    }
+
+    fun readProject(projectId: String): ProjectData? = runCatching {
+        json.decodeFromString<ProjectData>(File(root, "$projectId/$PROJECT_FILE").readText())
+    }.getOrNull()
+
+    fun writeProject(project: ProjectData) = synchronized(lock) {
+        writeAtomic(File(projectDir(project.id), PROJECT_FILE), json.encodeToString(project).toByteArray())
+    }
+
+    // ---- project management ----
+
+    fun getActiveId(): String? =
+        File(root, ACTIVE_FILE).takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun renameProject(projectId: String, name: String) {
+        synchronized(lock) {
+            val project = readProject(projectId) ?: return
+            writeProject(project.copy(name = name))
+        }
+    }
+
+    fun markExported(projectId: String, timeMillis: Long) {
+        synchronized(lock) {
+            val project = readProject(projectId) ?: return
+            writeProject(project.copy(exportedAt = timeMillis))
+        }
+    }
+
+    fun deleteProject(projectId: String) {
+        synchronized(lock) {
+            File(root, projectId).deleteRecursively()
+            if (getActiveId() == projectId) File(root, ACTIVE_FILE).delete()
+        }
+    }
+
+    /** Most recent modification of the project's metadata or captures. */
+    fun lastUpdated(projectId: String): Long =
+        (File(root, projectId).listFiles() ?: emptyArray())
+            .filter { it.name.endsWith(".json") && !it.name.endsWith(".draft.json") }
+            .maxOfOrNull { it.lastModified() } ?: 0L
+
+    /** Image to show or export for a capture: the flattened PNG, or the base if never saved. */
+    fun imageFile(projectId: String, captureId: String): File {
+        val dir = projectDir(projectId)
+        return File(dir, "$captureId.png").takeIf { it.exists() } ?: File(dir, "$captureId.base.png")
+    }
+
+    fun loadThumbnail(projectId: String, captureId: String, maxSide: Int): Bitmap? {
+        val file = imageFile(projectId, captureId)
+        if (!file.exists()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+    // ---- captures ----
+
+    fun writeBase(projectId: String, captureId: String, bitmap: Bitmap) =
+        writePng(File(projectDir(projectId), "$captureId.base.png"), bitmap)
+
+    fun hasBase(projectId: String, captureId: String): Boolean =
+        File(projectDir(projectId), "$captureId.base.png").exists()
+
+    fun saveFlattened(projectId: String, captureId: String, bitmap: Bitmap) =
+        writePng(File(projectDir(projectId), "$captureId.png"), bitmap)
+
+    fun saveCapture(data: CaptureData) = synchronized(lock) {
+        writeAtomic(File(projectDir(data.projectId), "${data.id}.json"), json.encodeToString(data).toByteArray())
+    }
+
+    /**
+     * Stores the editor's layers on top of whatever is on disk now, in one step, so a caption or an
+     * order changed while the editor was open is not overwritten. [fallback] is used for a capture
+     * that has no metadata yet.
+     */
+    fun saveLayers(projectId: String, captureId: String, fallback: CaptureData, layers: List<Layer>): CaptureData =
+        synchronized(lock) {
+            (loadCapture(projectId, captureId) ?: fallback).copy(layers = layers).also { saveCapture(it) }
+        }
+
+    fun loadCapture(projectId: String, captureId: String): CaptureData? = runCatching {
+        json.decodeFromString<CaptureData>(File(projectDir(projectId), "$captureId.json").readText())
+    }.getOrNull()
+
+    fun loadBase(projectId: String, captureId: String): Bitmap? =
+        BitmapFactory.decodeFile(File(projectDir(projectId), "$captureId.base.png").path)
+
+    fun listCaptures(projectId: String): List<CaptureData> =
+        (projectDir(projectId).listFiles() ?: emptyArray())
+            .filter { it.name.endsWith(".json") && it.name != PROJECT_FILE && !it.name.endsWith(".draft.json") }
+            .mapNotNull { f -> runCatching { json.decodeFromString<CaptureData>(f.readText()) }.getOrNull() }
+            .let { CaptureOrder.sorted(it) }
+
+    fun setCaption(projectId: String, captureId: String, caption: String) = synchronized(lock) {
+        val data = loadCapture(projectId, captureId) ?: return@synchronized
+        saveCapture(data.copy(caption = caption))
+    }
+
+    /** Moves a capture one place earlier ([delta] = -1) or later (+1) in its project. */
+    fun moveCapture(projectId: String, captureId: String, delta: Int) = synchronized(lock) {
+        CaptureOrder.move(listCaptures(projectId), captureId, delta).forEach { saveCapture(it) }
+    }
+
+    fun deleteCapture(projectId: String, captureId: String) {
+        val dir = projectDir(projectId)
+        listOf("$captureId.json", "$captureId.base.png", "$captureId.png", "$captureId.draft.json")
+            .forEach { File(dir, it).delete() }
+        prunePieces(projectId, captureId, emptySet())
+    }
+
+    // ---- selection pieces ----
+
+    fun writePiece(projectId: String, captureId: String, key: String, bitmap: Bitmap) =
+        writePng(File(projectDir(projectId), "$captureId.piece-$key.png"), bitmap)
+
+    fun loadPiece(projectId: String, captureId: String, key: String): Bitmap? =
+        BitmapFactory.decodeFile(File(projectDir(projectId), "$captureId.piece-$key.png").path)
+
+    /** Deletes piece PNGs of this capture whose key is not in [keep]. */
+    fun prunePieces(projectId: String, captureId: String, keep: Set<String>) {
+        val prefix = "$captureId.piece-"
+        (projectDir(projectId).listFiles() ?: emptyArray())
+            .filter { it.name.startsWith(prefix) && it.name.endsWith(".png") }
+            .filter { it.name.removePrefix(prefix).removeSuffix(".png") !in keep }
+            .forEach { it.delete() }
+    }
+
+    // ---- drafts ----
+
+    fun writeDraft(projectId: String, captureId: String, layers: List<Layer>) =
+        writeAtomic(
+            File(projectDir(projectId), "$captureId.draft.json"),
+            json.encodeToString(layersSerializer, layers).toByteArray(),
+        )
+
+    fun readDraft(projectId: String, captureId: String): List<Layer>? = runCatching {
+        json.decodeFromString(layersSerializer, File(projectDir(projectId), "$captureId.draft.json").readText())
+    }.getOrNull()
+
+    fun clearDraft(projectId: String, captureId: String) {
+        File(projectDir(projectId), "$captureId.draft.json").delete()
+    }
+
+    // ---- helpers ----
+
+    private fun projectDir(projectId: String): File = File(root, projectId).also { it.mkdirs() }
+
+    private fun writePng(target: File, bitmap: Bitmap) {
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        FileOutputStream(tmp).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+    }
+
+    private fun writeAtomic(target: File, bytes: ByteArray) {
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+    }
+
+    companion object {
+        const val DEFAULT_PROJECT_NAME = "General"
+        private const val PROJECT_FILE = "project.json"
+        private const val ACTIVE_FILE = "active.txt"
+    }
+}

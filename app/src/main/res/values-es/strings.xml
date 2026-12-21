@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tile_label">Capturar</string>
+
+    <string name="capture_notification_channel">Captura</string>
+    <string name="capture_notification_text">Capturando pantalla…</string>
+    <string name="capture_denied">Permiso de captura denegado.</string>
+    <string name="capture_failed">No se pudo capturar la pantalla.</string>
+    <string name="capture_quick_saved">Captura guardada en «%1$s» y copiada.</string>
+
+    <string name="session_notification_title">Sesión activa · %1$s</string>
+    <string name="session_notification_ready">Listo para capturar sin diálogos repetidos</string>
+    <string name="session_action_capture">Capturar</string>
+    <string name="session_action_stop">Detener</string>
+    <string name="session_started_toast">Sesión de captura rápida iniciada.</string>
+    <string name="session_banner_title">Sesión activa · %1$s</string>
+
+    <string name="edge_notification_channel">Tirador lateral</string>
+    <string name="edge_notification_text">Tirador lateral activo para capturas rápidas</string>
+    <string name="edge_notification_hide">Ocultar</string>
+
+    <string name="gesture_pad_hint_quick">○ Capturar y editar  ·  ✕ Captura rápida</string>
+    <string name="gesture_pad_hint_editor">○ o ✕ Capturar y editar</string>
+    <string name="gesture_pad_hint_cancel">○ Capturar y editar  ·  ✕ Cancelar</string>
+    <string name="gesture_pad_second_stroke">Traza la segunda diagonal para ✕</string>
+    <string name="gesture_pad_retry">Dibuja un círculo ○ o una X</string>
+
+    <string name="capture_settings_open">Captura rápida y gestos</string>
+    <string name="capture_settings_title">Captura rápida y gestos</string>
+    <string name="session_section_title">Sesión sin diálogos repetidos</string>
+    <string name="session_active_subtitle">Proyecto «%1$s» · %2$d capturas en esta sesión</string>
+    <string name="session_inactive_subtitle">Acepta el permiso del sistema una sola vez y captura todas las pantallas seguidas.</string>
+    <string name="session_start">Iniciar sesión</string>
+    <string name="session_stop">Detener sesión</string>
+    <string name="session_keep_label">Mantener sesión tras capturar</string>
+    <string name="session_keep_helper">Mantiene el permiso activo entre capturas hasta que pulses Detener.</string>
+
+    <string name="edge_section_title">Tirador lateral flotante</string>
+    <string name="edge_enable_label">Activar tirador lateral</string>
+    <string name="edge_enable_helper">Funciona sobre cualquier app con notificación discreta.</string>
+    <string name="edge_permission_title">Permiso para mostrar sobre otras apps</string>
+    <string name="edge_permission_message">Para usar el tirador lateral o el lienzo de gestos ○ / ✕ sobre cualquier pantalla, permite que NoteShot se muestre encima de otras apps.</string>
+    <string name="edge_permission_confirm">Ir a Ajustes</string>
+    <string name="edge_mode_label">Modo del tirador</string>
+    <string name="edge_mode_swipe">Deslizar</string>
+    <string name="edge_mode_gesture_pad">Dibujar ○ / ✕</string>
+    <string name="edge_cross_action_label">Acción al dibujar ✕ (○ siempre abre el editor)</string>
+    <string name="edge_cross_quick_save">Captura rápida</string>
+    <string name="edge_cross_open_editor">Abrir editor</string>
+    <string name="edge_cross_cancel">Cancelar</string>
+    <string name="edge_side_label">Borde de pantalla</string>
+    <string name="edge_side_left">Izquierdo</string>
+    <string name="edge_side_right">Derecho</string>
+    <string name="edge_position_label">Posición vertical</string>
+    <string name="edge_height_label">Altura del tirador</string>
+    <string name="edge_opacity_label">Opacidad</string>
+    <string name="edge_reposition_hint">Consejo: mantén pulsado el tirador sobre cualquier app para subirlo o bajarlo al instante.</string>
+    <string name="haptics_label">Vibración háptica</string>
+    <string name="share_tip_title">Sin permisos adicionales</string>
+    <string name="share_tip_body">También puedes usar el mosaico de Ajustes rápidos o el gesto nativo de tu teléfono y elegir Compartir → NoteShot.</string>
+
+    <string name="editor_close">Cerrar</string>
+    <string name="editor_undo">Deshacer</string>
+    <string name="editor_redo">Rehacer</string>
+    <string name="editor_save">Guardar</string>
+    <string name="editor_load_failed">No se pudo abrir la captura.</string>
+    <string name="editor_save_failed">No se pudo guardar. Comprueba el espacio libre del dispositivo.</string>
+    <string name="editor_saving">Guardando…</string>
+    <string name="editor_saved_copied">Captura guardada y copiada al portapapeles.</string>
+    <string name="editor_discard_title">¿Descartar los cambios?</string>
+    <string name="editor_discard_message">Se perderán las anotaciones sin guardar.</string>
+    <string name="editor_discard_confirm">Descartar</string>
+    <string name="editor_keep_editing">Seguir editando</string>
+
+    <string name="tool_text">Texto</string>
+    <string name="tool_pen">Lápiz</string>
+    <string name="tool_select">Selección</string>
+    <string name="tool_number">Número</string>
+    <string name="tool_arrow">Flecha</string>
+    <string name="tool_rect">Marco</string>
+    <string name="tool_blur">Ocultar</string>
+    <string name="tool_crop">Recortar</string>
+    <string name="zoom_reset">Ajustar</string>
+    <string name="crop_clear">Quitar recorte</string>
+    <string name="import_failed">No se pudo abrir la imagen.</string>
+
+    <string name="select_lasso">Lazo</string>
+    <string name="select_rect">Rectángulo</string>
+    <string name="sel_move">Mover</string>
+    <string name="sel_duplicate">Duplicar</string>
+    <string name="sel_cut">Cortar</string>
+    <string name="sel_paste">Pegar</string>
+    <string name="sel_delete">Borrar</string>
+    <string name="sel_confirm">Confirmar</string>
+    <string name="sel_transparent">Transparente</string>
+
+    <string name="projects_title">Proyectos</string>
+    <string name="projects_empty">Sin proyectos. Crea uno con el botón «+» o captura con el mosaico.</string>
+    <plurals name="capture_count">
+        <item quantity="one">%d captura</item>
+        <item quantity="other">%d capturas</item>
+    </plurals>
+    <string name="project_active">Activo</string>
+    <string name="project_updated">Última actualización: %s</string>
+    <string name="project_exported">Exportado: %s</string>
+    <string name="project_new">Nuevo proyecto</string>
+    <string name="project_new_title">Nuevo proyecto</string>
+    <string name="project_rename_title">Renombrar proyecto</string>
+    <string name="project_name_label">Nombre</string>
+    <string name="project_create">Crear</string>
+    <string name="project_save_name">Guardar</string>
+    <string name="project_rename">Renombrar</string>
+    <string name="project_set_active">Establecer como activo</string>
+    <string name="project_delete">Borrar</string>
+    <string name="project_more">Más acciones</string>
+    <string name="project_delete_title">¿Borrar el proyecto?</string>
+    <string name="project_delete_message">Se borrarán «%1$s» y todas sus capturas. No se puede deshacer.</string>
+    <string name="cancel">Cancelar</string>
+    <string name="back">Atrás</string>
+    <string name="project_empty_captures">Sin capturas. Usa el mosaico o el botón «Capturar».</string>
+    <string name="project_capture_button">Capturar</string>
+    <string name="project_export">Exportar</string>
+    <string name="capture_item_description">Captura %d</string>
+    <string name="capture_caption">Pie de texto</string>
+    <string name="capture_caption_label">Qué hay que hacer en este paso</string>
+    <string name="capture_move_earlier">Mover antes</string>
+    <string name="capture_move_later">Mover después</string>
+    <string name="capture_share">Compartir</string>
+    <string name="capture_share_chooser">Compartir captura</string>
+    <string name="capture_delete">Borrar</string>
+    <string name="capture_delete_title">¿Borrar la captura?</string>
+    <string name="capture_delete_message">Se borrará la captura %d. No se puede deshacer.</string>
+
+    <string name="export_share">Compartir</string>
+    <string name="export_delete_after">Borrar capturas de este proyecto después de exportar</string>
+    <string name="export_save">Guardar en el dispositivo</string>
+    <string name="export_format_zip">ZIP de imágenes</string>
+    <string name="export_format_pdf">Guía en PDF</string>
+    <string name="export_helper">Al guardar en el dispositivo, las capturas se borran en cuanto el archivo queda escrito. Al compartir se pregunta antes, porque la app no puede saber si el envío llegó.</string>
+    <string name="export_saved">Exportación guardada.</string>
+    <plurals name="export_saved_deleted">
+        <item quantity="one">Exportación guardada. %d captura borrada.</item>
+        <item quantity="other">Exportación guardada. %d capturas borradas.</item>
+    </plurals>
+    <string name="export_failed">No se pudo exportar.</string>
+    <string name="export_share_chooser">Compartir capturas</string>
+    <string name="export_share_images">Compartir imágenes con notas</string>
+    <string name="export_share_images_many">Algunas apps de chat aceptan solo %d archivos por chat. Para más capturas, usa la guía en PDF.</string>
+    <plurals name="export_share_images_text">
+        <item quantity="one">%d captura. Las marcas dibujadas señalan lo que hay que revisar o corregir.</item>
+        <item quantity="other">%d capturas en orden. Las marcas dibujadas señalan lo que hay que revisar o corregir.</item>
+    </plurals>
+    <plurals name="export_confirm_delete">
+        <item quantity="one">¿Borrar la captura de este proyecto? No se puede deshacer.</item>
+        <item quantity="other">¿Borrar las %d capturas de este proyecto? No se puede deshacer.</item>
+    </plurals>
+    <string name="export_keep">Conservar</string>
+
+    <string name="width_thin">Fina</string>
+    <string name="width_medium">Media</string>
+    <string name="width_thick">Gruesa</string>
+
+    <string name="color_red">Rojo</string>
+    <string name="color_yellow">Amarillo</string>
+    <string name="color_green">Verde</string>
+    <string name="color_blue">Azul</string>
+    <string name="color_black">Negro</string>
+    <string name="color_white">Blanco</string>
+</resources>

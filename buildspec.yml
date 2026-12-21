@@ -1,0 +1,47 @@
+version: 0.2
+
+# AWS CodeBuild spec for NoteShot.
+# Signing (release only) is read from environment variables; fill them in the
+# CodeBuild project (ideally from Secrets Manager / Parameter Store):
+#   NOTESHOT_KEYSTORE_PATH      path to the keystore inside the build container
+#   NOTESHOT_KEYSTORE_PASSWORD  <placeholder>
+#   NOTESHOT_KEY_ALIAS          <placeholder>
+#   NOTESHOT_KEY_PASSWORD       <placeholder>
+# GRADLE_TASK defaults to ciDebug (unit tests + debug APK); use "assembleRelease" for a signed build.
+env:
+  variables:
+    GRADLE_TASK: "ciDebug"
+    COMPILE_SDK: "36"
+    BUILD_TOOLS: "36.0.0"
+
+phases:
+  install:
+    runtime-versions:
+      java: corretto17
+    commands:
+      - export ANDROID_HOME=${ANDROID_HOME:-/opt/android-sdk}
+      - export ANDROID_SDK_ROOT=$ANDROID_HOME
+      - |
+        if [ ! -d "$ANDROID_HOME/platforms/android-$COMPILE_SDK" ]; then
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -sSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q /tmp/cmdtools.zip -d "$ANDROID_HOME/cmdline-tools"
+          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$COMPILE_SDK" "build-tools;$BUILD_TOOLS" "platform-tools"
+        fi
+  build:
+    commands:
+      - chmod +x ./gradlew
+      - ./gradlew --no-daemon $GRADLE_TASK
+  post_build:
+    commands:
+      - echo "Build finished"
+
+artifacts:
+  files:
+    - app/build/outputs/apk/**/*.apk
+    - app/build/outputs/bundle/**/*.aab
+    - app/build/reports/tests/**/*
+    - app/build/test-results/**/*
+  discard-paths: no
