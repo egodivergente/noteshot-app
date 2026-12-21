@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
@@ -204,47 +205,41 @@ class CaptureService : Service() {
             vdDpi = dpi
         }
 
-        val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+        val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
         activeReader = reader
         var done = false
 
         lateinit var nudgeRunnable: Runnable
         lateinit var timeoutRunnable: Runnable
+        lateinit var settleRunnable: Runnable
+
+        // El espejo del sistema solo emite fotogramas cuando la pantalla cambia: mientras se cierra
+        // la bandeja de notificaciones o se desvanece un panel llegan sin parar, y cuando todo queda
+        // quieto dejan de llegar. Se retiene el último y se entrega al asentarse la pantalla.
+        val settle = FrameSettleClock(QUIET_MS, MAX_SETTLE_MS)
+        var held: Image? = null
 
         fun cleanupFrame() {
             handler.removeCallbacks(nudgeRunnable)
             handler.removeCallbacks(timeoutRunnable)
+            handler.removeCallbacks(settleRunnable)
+            runCatching { held?.close() }
+            held = null
             runCatching { vd.setSurface(null) }
             runCatching { reader.close() }
             if (activeReader === reader) activeReader = null
             capturingFrame = false
         }
 
-        nudgeRunnable = Runnable {
-            if (!done) {
-                runCatching { vd.resize(w, h, dpi) }
-            }
-        }
-        timeoutRunnable = Runnable {
-            if (!done) {
-                done = true
-                cleanupFrame()
-                publishResult(CaptureBridge.Result.Failed, forOverlay)
-                if (closeAfter) {
-                    releaseProjection()
-                    finishService()
-                }
-            }
-        }
-
-        reader.setOnImageAvailableListener({ r ->
-            if (done) return@setOnImageAvailableListener
-            val image = r.acquireLatestImage() ?: return@setOnImageAvailableListener
+        fun finishWithHeldFrame() {
+            if (done) return
+            val image = held ?: return
             done = true
             val bitmap = try {
                 imageToBitmap(image, w, h)
             } finally {
                 image.close()
+                held = null
             }
             cleanupFrame()
             deliver(bitmap, silentSave, forOverlay)
@@ -252,6 +247,42 @@ class CaptureService : Service() {
                 releaseProjection()
                 finishService()
             }
+        }
+
+        settleRunnable = Runnable { finishWithHeldFrame() }
+        nudgeRunnable = Runnable {
+            if (!done) {
+                runCatching { vd.resize(w, h, dpi) }
+            }
+        }
+        timeoutRunnable = Runnable {
+            if (done) return@Runnable
+            if (held != null) {
+                finishWithHeldFrame()
+                return@Runnable
+            }
+            done = true
+            cleanupFrame()
+            publishResult(CaptureBridge.Result.Failed, forOverlay)
+            if (closeAfter) {
+                releaseProjection()
+                finishService()
+            }
+        }
+
+        reader.setOnImageAvailableListener({ r ->
+            if (done) return@setOnImageAvailableListener
+            val image = try {
+                r.acquireLatestImage()
+            } catch (_: IllegalStateException) {
+                null
+            } ?: return@setOnImageAvailableListener
+            runCatching { held?.close() }
+            held = image
+            val now = SystemClock.uptimeMillis()
+            settle.onFrame(now)
+            handler.removeCallbacks(settleRunnable)
+            handler.postDelayed(settleRunnable, settle.delayUntilDeliver(now))
         }, handler)
 
         try {
@@ -475,6 +506,8 @@ class CaptureService : Service() {
         private const val SHADE_DELAY_MS = 300L
         private const val STATIC_NUDGE_MS = 350L
         private const val FRAME_TIMEOUT_MS = 3000L
+        private const val QUIET_MS = 220L
+        private const val MAX_SETTLE_MS = 1500L
         private const val CHANNEL_ID = "capture"
         private const val NOTIFICATION_ID = 1
     }

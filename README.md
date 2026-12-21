@@ -22,7 +22,7 @@ El flujo:
 
 Bandeja de paso para capturas de pantalla: captura con gestos laterales, lienzo `○ / ✕`, mosaico de Ajustes rápidos o compartiendo una o varias imágenes, anota y exporta la guía en ZIP o PDF y vacía. Kotlin + Jetpack Compose + Material 3. Sin red, sin analítica, sin cuentas, sin permisos de almacenamiento y compatible con Google Play. Interfaz en inglés (idioma base) y español (`values-es`).
 
-> **Estado (1.1.0):** integra la base 1.0.1 (anotaciones de flecha, marco, mosaico de ocultación, recorte, zoom con dos dedos, pies de texto, reordenar, importar una o varias imágenes por Compartir y exportar guía en PDF/ZIP) con captura rápida por gestos laterales, lienzo efímero `○ / ✕`, modo sesión reutilizable y háptica coherente.
+> **Estado (1.1.1):** integra la base 1.0.1 (anotaciones de flecha, marco, mosaico de ocultación, recorte, zoom con dos dedos, pies de texto, reordenar, importar una o varias imágenes por Compartir y exportar guía en PDF/ZIP) con captura rápida por gestos laterales, lienzo efímero `○ / ✕`, modo sesión reutilizable y háptica coherente.
 
 ## Instalar
 
@@ -31,7 +31,7 @@ Bandeja de paso para capturas de pantalla: captura con gestos laterales, lienzo 
 Para compilarla tú:
 
 1. Compila la APK (ver abajo) y descárgala del resultado de CodeBuild.
-2. `adb install -r NoteShot-1.1.0-vc3.apk` (Android 10 o superior).
+2. `adb install -r NoteShot-1.1.1.apk` (Android 10 o superior).
 3. Abre la app una vez. Despliega Ajustes rápidos → lápiz de edición → añade el mosaico **Capturar**, o abre **Captura rápida y gestos** en la barra superior.
 
 ## Compilar (AWS CodeBuild)
