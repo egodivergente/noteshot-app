@@ -2,6 +2,7 @@
 
 package dev.noteshot.app.ui
 
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.height
@@ -357,8 +358,10 @@ private fun HowToDialog(onDismiss: () -> Unit, onEnableHandle: () -> Unit) {
                         Text(stringResource(body), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                TextButton(onClick = { runCatching { uriHandler.openUri("https://github.com/egodivergente/apk-explorer") } }) {
-                    Text(stringResource(R.string.how_to_promo), style = MaterialTheme.typography.bodySmall)
+                if (booleanResource(R.bool.show_promo)) {
+                    TextButton(onClick = { runCatching { uriHandler.openUri("https://github.com/egodivergente/apk-explorer") } }) {
+                        Text(stringResource(R.string.how_to_promo), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 Text(
                     "by egodivergente",

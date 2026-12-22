@@ -8,6 +8,9 @@ plugins {
 // Signing values come from environment variables (placeholders, never committed).
 val keystorePath: String? = System.getenv("NOTESHOT_KEYSTORE_PATH")
 
+// The Play bundle must not point people to APKs outside the store.
+val forPlay = gradle.startParameter.taskNames.any { it == "ciRelease" || it.endsWith("bundleRelease") }
+
 android {
     namespace = "dev.noteshot.app"
     compileSdk = 36
@@ -18,6 +21,7 @@ android {
         targetSdk = 36
         versionCode = 5
         versionName = "1.1.2"
+        resValue("bool", "show_promo", (!forPlay).toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
