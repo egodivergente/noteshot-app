@@ -166,4 +166,17 @@
     <string name="color_blue">Azul</string>
     <string name="color_black">Negro</string>
     <string name="color_white">Blanco</string>
+    <string name="how_to_open">Cómo usar</string>
+    <string name="how_to_title">Cómo usar NoteShot</string>
+    <string name="how_to_handle_title">1. Captura sin bajar la barra</string>
+    <string name="how_to_handle_body">Activa el tirador lateral en «Captura rápida y gestos». Se queda en el borde de la pantalla, sobre cualquier app.</string>
+    <string name="how_to_session_title">2. Sin permisos repetidos</string>
+    <string name="how_to_session_body">Inicia una sesión y Android te pide permiso una sola vez, hasta que la detengas.</string>
+    <string name="how_to_other_title">3. Otras formas</string>
+    <string name="how_to_other_body">Usa el mosaico «Capturar» de Ajustes rápidos, o haz tu captura normal y elige Compartir → NoteShot.</string>
+    <string name="how_to_export_title">4. Anota y envía</string>
+    <string name="how_to_export_body">Marca lo importante, añade un pie de texto y exporta en ZIP o PDF.</string>
+    <string name="how_to_promo">¿Una app entera por capturar? Prueba APK Explorer →</string>
+    <string name="how_to_enable">Activar tirador</string>
+    <string name="how_to_ok">Entendido</string>
 </resources>

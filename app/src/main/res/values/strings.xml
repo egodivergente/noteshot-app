@@ -167,4 +167,17 @@
     <string name="color_blue">Blue</string>
     <string name="color_black">Black</string>
     <string name="color_white">White</string>
+    <string name="how_to_open">How to use</string>
+    <string name="how_to_title">How to use NoteShot</string>
+    <string name="how_to_handle_title">1. Capture without pulling down the shade</string>
+    <string name="how_to_handle_body">Turn on the side handle in “Quick capture &amp; gestures”. It stays at the screen edge, on top of any app.</string>
+    <string name="how_to_session_title">2. No repeated prompts</string>
+    <string name="how_to_session_body">Start a session and Android asks for permission only once, until you stop it.</string>
+    <string name="how_to_other_title">3. Other ways</string>
+    <string name="how_to_other_body">Use the Quick Settings tile, or take a normal screenshot and choose Share → NoteShot.</string>
+    <string name="how_to_export_title">4. Annotate and send</string>
+    <string name="how_to_export_body">Mark what matters, add a caption and export as ZIP or PDF.</string>
+    <string name="how_to_promo">A whole app to capture? Try APK Explorer →</string>
+    <string name="how_to_enable">Turn on handle</string>
+    <string name="how_to_ok">Got it</string>
 </resources>

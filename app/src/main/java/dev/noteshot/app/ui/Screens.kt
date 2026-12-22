@@ -2,6 +2,9 @@
 
 package dev.noteshot.app.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalUriHandler
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -175,11 +178,23 @@ fun ProjectsScreen(
     val edgeRunning by CaptureSessionState.edgeRunning.collectAsState()
     val sessionActive by CaptureSessionState.sessionActive.collectAsState()
 
+    val context = LocalContext.current
+    val helpPrefs = remember { context.getSharedPreferences("noteshot_help", android.content.Context.MODE_PRIVATE) }
+    var showHelp by rememberSaveable { mutableStateOf(!helpPrefs.getBoolean("how_to_seen", false)) }
+    val closeHelp = {
+        helpPrefs.edit().putBoolean("how_to_seen", true).apply()
+        showHelp = false
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.projects_title)) },
                 actions = {
+                    val helpLabel = stringResource(R.string.how_to_open)
+                    IconButton(onClick = { showHelp = true }, modifier = Modifier.semantics { contentDescription = helpLabel }) {
+                        Text("?", style = MaterialTheme.typography.titleLarge)
+                    }
                     IconButton(onClick = onOpenCaptureSettings) {
                         Box {
                             Icon(
@@ -234,6 +249,12 @@ fun ProjectsScreen(
         }
     }
 
+    if (showHelp) {
+        HowToDialog(
+            onDismiss = closeHelp,
+            onEnableHandle = { closeHelp(); onOpenCaptureSettings() },
+        )
+    }
     if (creating) {
         NameDialog(
             title = R.string.project_new_title, confirm = R.string.project_create, initial = "",
@@ -263,6 +284,39 @@ fun ProjectsScreen(
             dismissButton = { TextButton(onClick = { deleteId = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+@Composable
+private fun HowToDialog(onDismiss: () -> Unit, onEnableHandle: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val steps = listOf(
+        R.string.how_to_handle_title to R.string.how_to_handle_body,
+        R.string.how_to_session_title to R.string.how_to_session_body,
+        R.string.how_to_other_title to R.string.how_to_other_body,
+        R.string.how_to_export_title to R.string.how_to_export_body,
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.how_to_title)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                steps.forEach { (title, body) ->
+                    Column {
+                        Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(body), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                TextButton(onClick = { runCatching { uriHandler.openUri("https://github.com/egodivergente/apk-explorer") } }) {
+                    Text(stringResource(R.string.how_to_promo), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onEnableHandle) { Text(stringResource(R.string.how_to_enable)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.how_to_ok)) } },
+    )
 }
 
 @Composable
