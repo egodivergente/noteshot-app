@@ -2,6 +2,10 @@
 
 package dev.noteshot.app.ui
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalUriHandler
@@ -224,9 +228,11 @@ fun ProjectsScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             SessionBanner(onStopSession)
             if (vm.rows.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.projects_empty), style = MaterialTheme.typography.bodyLarge)
-                }
+                EmptyHome(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    onEnableHandle = onOpenCaptureSettings,
+                    onHelp = { showHelp = true },
+                )
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -283,6 +289,42 @@ fun ProjectsScreen(
             },
             dismissButton = { TextButton(onClick = { deleteId = null }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+@Composable
+private fun EmptyHome(modifier: Modifier, onEnableHandle: () -> Unit, onHelp: () -> Unit) {
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier.size(176.dp).clip(RoundedCornerShape(44.dp)).background(Color(0xFF1D2128)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painterResource(R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                modifier = Modifier.requiredSize(264.dp),
+            )
+        }
+        Spacer(Modifier.height(28.dp))
+        Text(
+            stringResource(R.string.home_title),
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.home_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onEnableHandle) { Text(stringResource(R.string.how_to_enable)) }
+        TextButton(onClick = onHelp) { Text(stringResource(R.string.how_to_open)) }
     }
 }
 

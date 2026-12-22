@@ -180,4 +180,6 @@
     <string name="how_to_promo">A whole app to capture? Try APK Explorer →</string>
     <string name="how_to_enable">Turn on handle</string>
     <string name="how_to_ok">Got it</string>
+    <string name="home_title">Capture, annotate, send</string>
+    <string name="home_subtitle">Your projects will show up here. Create one with “+” or capture from any app.</string>
 </resources>

@@ -179,4 +179,6 @@
     <string name="how_to_promo">¿Una app entera por capturar? Prueba APK Explorer →</string>
     <string name="how_to_enable">Activar tirador</string>
     <string name="how_to_ok">Entendido</string>
+    <string name="home_title">Captura, anota y envía</string>
+    <string name="home_subtitle">Tus proyectos aparecerán aquí. Crea uno con «+» o captura desde cualquier app.</string>
 </resources>
