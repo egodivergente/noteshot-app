@@ -325,6 +325,12 @@ private fun EmptyHome(modifier: Modifier, onEnableHandle: () -> Unit, onHelp: ()
         Spacer(Modifier.height(24.dp))
         Button(onClick = onEnableHandle) { Text(stringResource(R.string.how_to_enable)) }
         TextButton(onClick = onHelp) { Text(stringResource(R.string.how_to_open)) }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "by egodivergente",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.outline,
+        )
     }
 }
 
@@ -354,6 +360,11 @@ private fun HowToDialog(onDismiss: () -> Unit, onEnableHandle: () -> Unit) {
                 TextButton(onClick = { runCatching { uriHandler.openUri("https://github.com/egodivergente/apk-explorer") } }) {
                     Text(stringResource(R.string.how_to_promo), style = MaterialTheme.typography.bodySmall)
                 }
+                Text(
+                    "by egodivergente",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
             }
         },
         confirmButton = { TextButton(onClick = onEnableHandle) { Text(stringResource(R.string.how_to_enable)) } },
