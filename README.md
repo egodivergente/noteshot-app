@@ -22,7 +22,7 @@ El flujo:
 
 Bandeja de paso para capturas de pantalla: captura con gestos laterales, lienzo `○ / ✕`, mosaico de Ajustes rápidos o compartiendo una o varias imágenes, anota y exporta la guía en ZIP o PDF y vacía. Kotlin + Jetpack Compose + Material 3. Sin red, sin analítica, sin cuentas, sin permisos de almacenamiento y compatible con Google Play. Interfaz en inglés (idioma base) y español (`values-es`).
 
-> **Estado (1.1.2):** integra la base 1.0.1 (anotaciones de flecha, marco, mosaico de ocultación, recorte, zoom con dos dedos, pies de texto, reordenar, importar una o varias imágenes por Compartir y exportar guía en PDF/ZIP) con captura rápida por gestos laterales, lienzo efímero `○ / ✕`, modo sesión reutilizable y háptica coherente.
+> **Estado (1.1.3):** textos de varias líneas y de cualquier tamaño que nunca salen cortados, borrador, y captura que espera a que se cierre el panel de Ajustes rápidos. Integra la base 1.0.1 (anotaciones de flecha, marco, mosaico de ocultación, recorte, zoom con dos dedos, pies de texto, reordenar, importar una o varias imágenes por Compartir y exportar guía en PDF/ZIP) con captura rápida por gestos laterales, lienzo efímero `○ / ✕`, modo sesión reutilizable y háptica coherente.
 
 ## Instalar
 
@@ -31,7 +31,7 @@ Bandeja de paso para capturas de pantalla: captura con gestos laterales, lienzo 
 Para compilarla tú:
 
 1. Compila la APK (ver abajo) y descárgala del resultado de CodeBuild.
-2. `adb install -r NoteShot-1.1.2.apk` (Android 10 o superior).
+2. `adb install -r NoteShot-1.1.3.apk` (Android 10 o superior).
 3. Abre la app una vez. Despliega Ajustes rápidos → lápiz de edición → añade el mosaico **Capturar**, o abre **Captura rápida y gestos** en la barra superior.
 
 ## Compilar (AWS CodeBuild)
@@ -70,11 +70,16 @@ Abre **Captura rápida y gestos** (icono de ajustes en la barra superior de Proy
    - **Sin conflicto con Atrás:** registra `systemGestureExclusionRects` sobre el tirador y se auto-oculta mientras estás dentro del editor. Mantén pulsado el tirador para moverlo arriba/abajo al instante.
 2. **Modo sesión reutilizable:** en Android 14+ mantiene una sola sesión `MediaProjection` + `VirtualDisplay` (pausando el `Surface` en reposo) para capturar varias pantallas seguidas con un único diálogo inicial de permiso hasta pulsar **Detener**.
 3. **Compartir → NoteShot (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`):** cero permisos extra; usa el gesto nativo de tu móvil o la galería para abrir una imagen en el editor o añadir varias al proyecto activo.
-4. **Háptica coherente:** retroalimentación táctil diferenciada (`View.performHapticFeedback`) para armado de gestos, reconocimiento `○ / ✕`, herramientas del editor, marcadores, selección, exportación y guardado (desactivable en ajustes).
+4. **Captura limpia:** desde el mosaico, la notificación o el diálogo de permiso, espera a que el panel se cierre y a que dos vistas seguidas de la pantalla coincidan (máximo 1,2 s).
+5. **Háptica coherente:** retroalimentación táctil diferenciada (`View.performHapticFeedback`) para armado de gestos, reconocimiento `○ / ✕`, herramientas del editor, marcadores, selección, exportación y guardado (desactivable en ajustes).
 
 ## Editor
 
-Texto, Lápiz, Flecha, Marco, Ocultar (mosaico que deja ilegible la zona), Número, Selección y Recortar, con color, tres grosores, deshacer y rehacer. Dos dedos amplían y desplazan la imagen; **Ajustar** vuelve a la vista completa.
+Texto, Lápiz, Flecha, Marco, Ocultar (mosaico que deja ilegible la zona), Número, Selección y Recortar, con color, tres grosores, deshacer y rehacer. **Borrar** (junto a deshacer) quita enteros los textos, trazos, flechas, marcos y números que toques o repases con el dedo; las zonas ocultas y las piezas movidas, solo con un toque dentro.
+
+**Texto:** Intro cambia de línea y las líneas largas saltan solas al llegar al borde. El control deslizante cambia el tamaño del texto que escribes o del último que hayas tocado; la papelera lo borra. El cuadro no puede salirse de la parte de la imagen que se guarda.
+
+Dos dedos amplían y desplazan la imagen; **Ajustar** vuelve a la vista completa.
 
 **Selección:** Lazo o Rectángulo (selector arriba). Barra contextual: Mover, Duplicar, Cortar, Pegar, Borrar y Confirmar. El hueco se rellena con el color más frecuente de un anillo de 4 px fuera de la selección.
 

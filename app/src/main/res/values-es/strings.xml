@@ -80,6 +80,11 @@
     <string name="tool_rect">Marco</string>
     <string name="tool_blur">Ocultar</string>
     <string name="tool_crop">Recortar</string>
+    <string name="tool_erase">Borrar</string>
+    <string name="erase_hint">Toca o repasa con el dedo lo que quieras borrar</string>
+    <string name="text_size">Tamaño del texto</string>
+    <string name="text_delete">Borrar texto</string>
+    <string name="text_done">Listo</string>
     <string name="zoom_reset">Ajustar</string>
     <string name="crop_clear">Quitar recorte</string>
     <string name="import_failed">No se pudo abrir la imagen.</string>

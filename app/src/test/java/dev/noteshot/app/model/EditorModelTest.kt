@@ -193,4 +193,33 @@ class EditorModelTest {
         val decoded = json.decodeFromString<CaptureData>(json.encodeToString(data))
         assertEquals(data, decoded)
     }
+
+    @Test
+    fun eraserPassIsOneAction() {
+        val m = EditorModel()
+        m.add(stroke(1))
+        m.add(text(2))
+        m.add(marker(3))
+        m.previewRemove(1)
+        m.previewRemove(2)
+        m.commitPreview()
+        assertEquals(listOf<Layer>(marker(3)), m.layers)
+        assertTrue(m.undo())
+        assertEquals(listOf(stroke(1), text(2), marker(3)), m.layers)
+    }
+
+    @Test
+    fun cancelledEraserPassRestoresEverything() {
+        val m = EditorModel(listOf(stroke(1), text(2)))
+        m.previewRemove(1)
+        m.cancelPreview()
+        assertEquals(listOf(stroke(1), text(2)), m.layers)
+        assertFalse(m.canUndo)
+    }
+
+    @Test
+    fun textSavedBefore113StillLoads() {
+        val old = """{"id":2,"text":"hola","x":1.0,"y":2.0,"color":-1,"size":20.0}"""
+        assertEquals(0f, Json.decodeFromString(TextLayer.serializer(), old).wrap, 0f)
+    }
 }

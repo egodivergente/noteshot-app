@@ -67,7 +67,7 @@
             android:name=".editor.EditorActivity"
             android:exported="false"
             android:taskAffinity=""
-            android:windowSoftInputMode="adjustPan" />
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".capture.CaptureService"

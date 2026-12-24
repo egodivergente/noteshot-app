@@ -26,6 +26,7 @@ class CaptureActivity : ComponentActivity() {
     private var captureImmediately = true
     private var silentSave = false
     private var delayMs = 300L
+    private var onTop: (() -> Unit)? = null
 
     private val consent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
@@ -39,7 +40,7 @@ class CaptureActivity : ComponentActivity() {
                 .putExtra(CaptureService.EXTRA_SILENT_SAVE, silentSave)
                 .putExtra(CaptureService.EXTRA_DELAY_MS, delayMs)
                 .putExtra(CaptureService.EXTRA_FOR_OVERLAY, false)
-            ContextCompat.startForegroundService(this, intent)
+            whenOnTop { ContextCompat.startForegroundService(this, intent) }
         } else {
             Toast.makeText(this, R.string.capture_denied, Toast.LENGTH_SHORT).show()
             finish()
@@ -82,7 +83,7 @@ class CaptureActivity : ComponentActivity() {
                     .putExtra(CaptureService.EXTRA_SILENT_SAVE, silentSave)
                     .putExtra(CaptureService.EXTRA_DELAY_MS, delayMs)
                     .putExtra(CaptureService.EXTRA_FOR_OVERLAY, false)
-                startService(serviceIntent)
+                whenOnTop { startService(serviceIntent) }
             } else {
                 val manager = getSystemService(MediaProjectionManager::class.java)
                 val intent = if (Build.VERSION.SDK_INT >= 34) {
@@ -96,7 +97,33 @@ class CaptureActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Runs [action] once this window has the focus. The notification shade keeps it until it is
+     * closed, and so does the consent dialog, so nothing of them is left over the app to capture.
+     */
+    private fun whenOnTop(action: () -> Unit) {
+        if (hasWindowFocus()) {
+            action()
+            return
+        }
+        onTop = action
+        window.decorView.postDelayed(::runOnTop, FOCUS_TIMEOUT_MS)
+    }
+
+    private fun runOnTop() {
+        val action = onTop ?: return
+        onTop = null
+        action()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) runOnTop()
+    }
+
     companion object {
+        private const val FOCUS_TIMEOUT_MS = 1500L
+
         const val EXTRA_USE_SESSION = "use_session"
         const val EXTRA_KEEP_SESSION = "keep_session"
         const val EXTRA_CAPTURE_IMMEDIATELY = "capture_immediately"

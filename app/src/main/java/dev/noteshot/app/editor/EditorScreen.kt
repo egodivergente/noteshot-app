@@ -19,24 +19,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,11 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -77,19 +74,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.noteshot.app.NoteShotApp
 import dev.noteshot.app.R
 import dev.noteshot.app.model.Pt
+import dev.noteshot.app.model.TextLayer
 import dev.noteshot.app.model.Viewport
 import dev.noteshot.app.ui.Haptics
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * Maps between view coordinates and image pixels. Starts fitted to the view; pinch changes [zoom]
@@ -100,7 +96,11 @@ internal class Fit(private val viewW: Int, private val viewH: Int, private val i
     private val fitScale = min(viewW / imgW.toFloat(), viewH / imgH.toFloat())
     var zoom by mutableFloatStateOf(1f); private set
     var ox by mutableFloatStateOf((viewW - imgW * fitScale) / 2f); private set
-    var oy by mutableFloatStateOf((viewH - imgH * fitScale) / 2f); private set
+    private var baseOy by mutableFloatStateOf((viewH - imgH * fitScale) / 2f)
+
+    /** View pixels the image is raised so that the text being written stays above the keyboard. */
+    var lift by mutableFloatStateOf(0f); private set
+    val oy: Float get() = baseOy - lift
     val s: Float get() = fitScale * zoom
 
     fun toImage(p: Offset) = Pt((p.x - ox) / s, (p.y - oy) / s)
@@ -109,10 +109,15 @@ internal class Fit(private val viewW: Int, private val viewH: Int, private val i
         val z = (zoom * factor).coerceIn(1f, Viewport.MAX_ZOOM)
         val k = z / zoom
         val nx = Viewport.zoomAbout(ox, centroid.x, k) + pan.x
-        val ny = Viewport.zoomAbout(oy, centroid.y, k) + pan.y
+        val ny = Viewport.zoomAbout(baseOy, centroid.y + lift, k) + pan.y
         zoom = z
         ox = Viewport.clampOffset(nx, viewW.toFloat(), imgW * fitScale * z)
-        oy = Viewport.clampOffset(ny, viewH.toFloat(), imgH * fitScale * z)
+        baseOy = Viewport.clampOffset(ny, viewH.toFloat(), imgH * fitScale * z)
+    }
+
+    /** Raises the image just enough for [bottom] (image pixels) to fit in [visibleH]; null lowers it again. */
+    fun reveal(bottom: Float?, visibleH: Int, gap: Float) {
+        lift = if (bottom == null) 0f else (baseOy + bottom * s + gap - visibleH).coerceAtLeast(0f)
     }
 
     fun reset() = transform(Offset.Zero, Offset.Zero, 1f / zoom)
@@ -160,7 +165,8 @@ fun EditorScreen(vm: EditorViewModel, onExit: () -> Unit, onSaved: () -> Unit) {
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxSize()) {
+        val writing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        Column(Modifier.fillMaxSize().imePadding()) {
             TopBar(
                 vm = vm,
                 haptics = haptics,
@@ -170,9 +176,9 @@ fun EditorScreen(vm: EditorViewModel, onExit: () -> Unit, onSaved: () -> Unit) {
                     vm.save(onSaved)
                 },
             )
-            Box(Modifier.weight(1f).fillMaxWidth()) { CanvasArea(vm, haptics) }
+            Box(Modifier.weight(1f).fillMaxWidth()) { CanvasArea(vm, haptics, writing) }
             ToolOptions(vm, haptics)
-            ToolBar(vm, haptics)
+            if (!writing) ToolBar(vm, haptics)
         }
     }
 
@@ -215,6 +221,16 @@ private fun TopBar(vm: EditorViewModel, haptics: Boolean, onClose: () -> Unit, o
         IconButton(onClick = { Haptics.tick(view, haptics); vm.redo() }, enabled = vm.canRedo) {
             Icon(painterResource(R.drawable.ic_redo), stringResource(R.string.editor_redo))
         }
+        FilterChip(
+            selected = vm.tool == Tool.Erase,
+            onClick = {
+                Haptics.tick(view, haptics)
+                vm.toggleErase()
+            },
+            enabled = vm.canErase || vm.tool == Tool.Erase,
+            label = { Text(stringResource(R.string.tool_erase)) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_ink_eraser), null, Modifier.size(18.dp)) },
+        )
         Spacer(Modifier.weight(1f))
         Button(onClick = onSave, enabled = vm.base != null && !vm.saving, modifier = Modifier.padding(end = 8.dp)) {
             Text(stringResource(if (vm.saving) R.string.editor_saving else R.string.editor_save))
@@ -223,12 +239,15 @@ private fun TopBar(vm: EditorViewModel, haptics: Boolean, onClose: () -> Unit, o
 }
 
 @Composable
-private fun CanvasArea(vm: EditorViewModel, haptics: Boolean) {
+private fun CanvasArea(vm: EditorViewModel, haptics: Boolean, writing: Boolean) {
     val view = LocalView.current
+    // With the keyboard open the area shrinks, but the image keeps the scale it had without it.
+    var visible by remember { mutableStateOf(IntSize.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
+    if (visible.width != size.width || !writing) size = visible
     val bitmapPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
     val density = LocalDensity.current.density
-    Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
+    Box(Modifier.fillMaxSize().onSizeChanged { visible = it }) {
         val base = vm.base
         if (base == null || size == IntSize.Zero) return@Box
         val fit = remember(size, base.width, base.height) { Fit(size.width, size.height, base.width, base.height) }
@@ -244,6 +263,7 @@ private fun CanvasArea(vm: EditorViewModel, haptics: Boolean) {
                     Tool.Text -> textGestures(vm, fit)
                     Tool.Select -> selectGestures(vm, fit)
                     Tool.Arrow, Tool.Rect, Tool.Blur, Tool.Crop -> dragGestures(vm, fit)
+                    Tool.Erase -> eraseGestures(vm, fit) { Haptics.tick(view, haptics) }
                 }
             },
         ) {
@@ -263,10 +283,17 @@ private fun CanvasArea(vm: EditorViewModel, haptics: Boolean) {
                 vm.crop?.let { drawCropShade(nc, it, base.width, base.height, density / fit.s) }
                 drawDragPreview(nc, vm, density / fit.s)
                 drawSelectionOverlay(nc, vm, fit, density)
+                if (vm.textEdit == null) {
+                    val selected = vm.layers.firstOrNull { it.id == vm.selectedText } as? TextLayer
+                    if (selected != null) drawTextFrame(nc, selected, density / fit.s)
+                }
                 nc.restore()
             }
         }
-        vm.textEdit?.let { TextOverlay(vm, it, fit) }
+        val edit = vm.textEdit
+        val textBottom = edit?.let { LayerRenderer.textBounds(vm.placed(it)).bottom }
+        SideEffect { fit.reveal(textBottom, visible.height, 12f * density) }
+        if (edit != null) TextOverlay(vm, edit, fit)
         if (fit.zoom > 1.01f) {
             FilledTonalButton(
                 onClick = {
@@ -366,14 +393,24 @@ private suspend fun PointerInputScope.dragGestures(vm: EditorViewModel, fit: Fit
     }
 }
 
-/** Tap empty space: new text box. Tap a text box: edit it. Drag a text box: move it. */
-private suspend fun PointerInputScope.textGestures(vm: EditorViewModel, fit: Fit) {
+/**
+ * Eraser: removes whole annotations under the finger, by tapping or passing over them. Hidden areas
+ * and moved pieces need a tap of their own, so a pass aimed at a stroke cannot take them away.
+ */
+private suspend fun PointerInputScope.eraseGestures(vm: EditorViewModel, fit: Fit, onErased: () -> Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        val start = fit.toImage(down.position)
-        val hit = vm.hitTestText(start)
+        val slop = 14.dp.toPx() / fit.s
+        var erased = false
+        fun eraseAt(position: Offset) {
+            if (vm.eraseAt(fit.toImage(position), slop)) {
+                erased = true
+                onErased()
+            }
+        }
+        eraseAt(down.position)
+        down.consume()
         var moved = false
-        var last = down.position
         var cancelled = false
         while (true) {
             val event = awaitPointerEvent()
@@ -382,57 +419,29 @@ private suspend fun PointerInputScope.textGestures(vm: EditorViewModel, fit: Fit
                 break
             }
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) {
-                change.consume()
-                break
-            }
+            if (!change.pressed) break
             if (!moved && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
             if (moved) {
-                if (hit != null) {
-                    val d = change.position - last
-                    vm.moveText(hit.id, d.x / fit.s, d.y / fit.s)
-                    change.consume()
-                }
-                last = change.position
+                for (h in change.historical) eraseAt(h.position)
+                eraseAt(change.position)
             }
+            change.consume()
         }
-        when {
-            cancelled -> if (hit != null && moved) vm.endMove()
-            hit == null -> if (!moved) vm.beginTextNew(start)
-            moved -> vm.endMove()
-            else -> vm.beginTextEdit(hit)
+        if (cancelled) {
+            vm.eraseCancel()
+        } else {
+            if (!erased && !moved && vm.eraseRegionAt(fit.toImage(down.position))) onErased()
+            vm.eraseEnd()
         }
     }
-}
-
-@Composable
-private fun TextOverlay(vm: EditorViewModel, edit: TextEdit, fit: Fit) {
-    val focus = remember { FocusRequester() }
-    val density = LocalDensity.current
-    val fontSize = with(density) { (edit.size * fit.s).toSp() }
-    LaunchedEffect(vm.textSession) { focus.requestFocus() }
-    BasicTextField(
-        value = edit.text,
-        onValueChange = vm::updateText,
-        textStyle = TextStyle(color = Color(edit.color), fontSize = fontSize),
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { vm.commitText() }),
-        cursorBrush = SolidColor(Color(edit.color)),
-        modifier = Modifier
-            .offset { IntOffset((fit.ox + edit.x * fit.s).roundToInt(), (fit.oy + edit.y * fit.s).roundToInt()) }
-            .focusRequester(focus)
-            .background(Color.Black.copy(alpha = 0.15f))
-            .border(1.dp, Color.White.copy(alpha = 0.7f))
-            .widthIn(min = 48.dp),
-    )
 }
 
 @Composable
 private fun ToolOptions(vm: EditorViewModel, haptics: Boolean) {
     val view = LocalView.current
     when (vm.tool) {
-        Tool.Pen, Tool.Arrow, Tool.Rect, Tool.Text -> StyleRow(vm, haptics)
+        Tool.Pen, Tool.Arrow, Tool.Rect -> StyleRow(vm, haptics)
+        Tool.Text -> TextBar(vm, haptics)
         Tool.Select -> SelectionBar(vm, haptics)
         Tool.Crop -> Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Center) {
             TextButton(
@@ -445,6 +454,12 @@ private fun ToolOptions(vm: EditorViewModel, haptics: Boolean) {
                 Text(stringResource(R.string.crop_clear))
             }
         }
+        Tool.Erase -> Text(
+            stringResource(R.string.erase_hint),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
         Tool.Number, Tool.Blur -> Unit
     }
 }
@@ -458,26 +473,7 @@ private fun StyleRow(vm: EditorViewModel, haptics: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        for ((c, label) in PALETTE) {
-            val selected = vm.color == c
-            val name = stringResource(label)
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .background(Color(c), CircleShape)
-                    .border(
-                        if (selected) 3.dp else 1.dp,
-                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        CircleShape,
-                    )
-                    .clip(CircleShape)
-                    .clickable {
-                        Haptics.tick(view, haptics)
-                        vm.selectColor(c)
-                    }
-                    .semantics { contentDescription = name },
-            )
-        }
+        ColorDots(vm, haptics)
         Spacer(Modifier.size(8.dp))
         for ((w, label) in PEN_WIDTHS) {
             val selected = vm.widthDp == w
@@ -500,6 +496,33 @@ private fun StyleRow(vm: EditorViewModel, haptics: Boolean) {
             ) {
                 Box(Modifier.size((w * 2.5f).dp).background(Color(vm.color), CircleShape))
             }
+        }
+    }
+}
+
+@Composable
+internal fun ColorDots(vm: EditorViewModel, haptics: Boolean) {
+    val view = LocalView.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((c, label) in PALETTE) {
+            val selected = vm.color == c
+            val name = stringResource(label)
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .background(Color(c), CircleShape)
+                    .border(
+                        if (selected) 3.dp else 1.dp,
+                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        CircleShape,
+                    )
+                    .clip(CircleShape)
+                    .clickable {
+                        Haptics.tick(view, haptics)
+                        vm.selectColor(c)
+                    }
+                    .semantics { contentDescription = name },
+            )
         }
     }
 }
@@ -538,7 +561,8 @@ private fun ToolBar(vm: EditorViewModel, haptics: Boolean) {
                     Icon(painterResource(icon), contentDescription = null)
                     Text(
                         stringResource(label),
-                        style = MaterialTheme.typography.labelSmall,
+                        // Tight enough for eight labels in one row with the system's bold text on.
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Clip,

@@ -3,6 +3,7 @@ package dev.noteshot.app.editor
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import dev.noteshot.app.model.TextLayer
 import kotlin.math.max
 import kotlin.math.min
 
@@ -17,17 +18,26 @@ internal fun drawDragPreview(nc: Canvas, vm: EditorViewModel, u: Float) {
     when (vm.tool) {
         Tool.Arrow -> LayerRenderer.drawArrow(nc, a.x, a.y, b.x, b.y, vm.color, vm.strokeWidthPx)
         Tool.Rect -> LayerRenderer.drawRect(nc, left, top, right, bottom, vm.color, vm.strokeWidthPx)
-        Tool.Blur, Tool.Crop -> {
-            nc.drawRect(left, top, right, bottom, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE; color = 0xFFFFFFFF.toInt(); strokeWidth = 3f * u
-            })
-            nc.drawRect(left, top, right, bottom, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE; color = 0xFF000000.toInt(); strokeWidth = 1.5f * u
-                pathEffect = DashPathEffect(floatArrayOf(6f * u, 6f * u), 0f)
-            })
-        }
+        Tool.Blur, Tool.Crop -> drawDashedFrame(nc, left, top, right, bottom, u)
         else -> Unit
     }
+}
+
+/** Dashed frame around the text that the text controls act on. */
+internal fun drawTextFrame(nc: Canvas, text: TextLayer, u: Float) {
+    val b = LayerRenderer.textBounds(text)
+    val gap = 4f * u
+    drawDashedFrame(nc, b.left - gap, b.top - gap, b.right + gap, b.bottom + gap, u)
+}
+
+private fun drawDashedFrame(nc: Canvas, left: Float, top: Float, right: Float, bottom: Float, u: Float) {
+    nc.drawRect(left, top, right, bottom, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = 0xFFFFFFFF.toInt(); strokeWidth = 3f * u
+    })
+    nc.drawRect(left, top, right, bottom, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = 0xFF000000.toInt(); strokeWidth = 1.5f * u
+        pathEffect = DashPathEffect(floatArrayOf(6f * u, 6f * u), 0f)
+    })
 }
 
 /** Darkens what the crop in force leaves out of the saved image. */

@@ -22,7 +22,10 @@ data class StrokeLayer(
     val width: Float,
 ) : Layer
 
-/** Text box; (x, y) is the top-left corner. [size] is the font size in image pixels. */
+/**
+ * Text box; (x, y) is the top-left corner. [size] is the font size in image pixels and [wrap] the
+ * width at which lines break (0 in texts written before 1.1.3, which only break at line feeds).
+ */
 @Serializable
 @SerialName("text")
 data class TextLayer(
@@ -32,6 +35,7 @@ data class TextLayer(
     val y: Float,
     val color: Int,
     val size: Float,
+    val wrap: Float = 0f,
 ) : Layer
 
 /** Red numbered marker. The number is not stored: it is derived from the layer order. */
