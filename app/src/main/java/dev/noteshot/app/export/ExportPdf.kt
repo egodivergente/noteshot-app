@@ -82,6 +82,7 @@ object ExportPdf {
                 val notes = item.marks?.numberNotes.orEmpty()
                 if (notes.isNotEmpty()) {
                     y -= PdfLayout.GAP / 2f
+                    var drawn = 0
                     for ((number, note) in notes) {
                         val layout = StaticLayout.Builder
                             .obtain(note, 0, note.length, notePaint, (contentW - NOTE_INDENT).toInt())
@@ -90,7 +91,12 @@ object ExportPdf {
                             .setEllipsize(android.text.TextUtils.TruncateAt.END)
                             .build()
                         val rowH = maxOf(layout.height.toFloat(), 2 * BADGE_RADIUS)
-                        if (y + rowH > NOTES_LIMIT) break
+                        if (y + rowH > NOTES_LIMIT) {
+                            // No room for the rest: say how many are missing instead of dropping them in silence.
+                            canvas.drawText("+${notes.size - drawn}", PdfLayout.MARGIN, y + 9f, notePaint)
+                            y += 13f
+                            break
+                        }
                         val cx = PdfLayout.MARGIN + BADGE_RADIUS
                         val cy = y + BADGE_RADIUS
                         canvas.drawCircle(cx, cy, BADGE_RADIUS, badgePaint)
@@ -102,6 +108,7 @@ object ExportPdf {
                         layout.draw(canvas)
                         canvas.restore()
                         y += rowH + 4f
+                        drawn++
                     }
                     y += PdfLayout.GAP - 4f
                 }

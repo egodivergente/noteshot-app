@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -89,6 +91,7 @@ class QuickNoteActivity : ComponentActivity() {
             finish()
             return
         }
+        opened = intent.getStringExtra(EXTRA_CAPTURE_ID)
         note = savedInstanceState?.getString(STATE_NOTE).orEmpty()
         val app = application as NoteShotApp
         setContent {
@@ -136,6 +139,11 @@ class QuickNoteActivity : ComponentActivity() {
         private const val EXTRA_CAPTURE_ID = "capture_id"
         private const val EXTRA_PROJECT_NAME = "project_name"
         private const val STATE_NOTE = "note"
+        private const val OPEN_WAIT_MS = 1500L
+
+        /** Capture whose box did open last; tells a start the system dropped from one that worked. */
+        @Volatile
+        private var opened: String? = null
 
         /** The box in its own task, so closing it returns to the screen that was captured. */
         fun intent(context: Context, projectId: String, captureId: String, projectName: String): Intent =
@@ -148,16 +156,20 @@ class QuickNoteActivity : ComponentActivity() {
         /**
          * Opens the box for a capture that was just saved. If the system does not let it open, the
          * usual toast tells that the capture was saved, so the person is never left without an answer.
+         * A start from the background can be dropped without any error, so the box is also checked
+         * a moment later.
          */
         fun start(context: Context, saved: CaptureBridge.Result.SilentSaved) {
+            val app = context.applicationContext
+            val toast = {
+                Toast.makeText(app, app.getString(R.string.capture_quick_saved, saved.projectName), Toast.LENGTH_SHORT).show()
+            }
             val intent = intent(context, saved.projectId, saved.captureId, saved.projectName)
             if (runCatching { context.startActivity(intent) }.isFailure) {
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.capture_quick_saved, saved.projectName),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                toast()
+                return
             }
+            Handler(Looper.getMainLooper()).postDelayed({ if (opened != saved.captureId) toast() }, OPEN_WAIT_MS)
         }
     }
 }

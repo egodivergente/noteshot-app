@@ -132,11 +132,14 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
     /** Each capture with its marks as data: the notes of its numbers and where every mark is. */
     private fun items(projectId: String, captures: List<CaptureData>) =
         captures.map {
+            val file = repo.imageFile(projectId, it.id)
             ExportItem(
-                repo.imageFile(projectId, it.id),
+                file,
                 it.createdAt,
                 it.caption,
-                Marks.of(it.layers, it.width, it.height, LayerRenderer::textBounds),
+                // Only the flattened image has the marks drawn on it; the base would get cuts
+                // and positions of marks that are not there, hidden areas included.
+                if (file.name.endsWith(".base.png")) null else Marks.of(it.layers, it.width, it.height, LayerRenderer::textBounds),
             )
         }
 
