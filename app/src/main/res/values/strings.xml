@@ -49,6 +49,11 @@
     <string name="edge_cross_quick_save">Quick save</string>
     <string name="edge_cross_open_editor">Open editor</string>
     <string name="edge_cross_cancel">Cancel</string>
+    <string name="quick_note_label">Ask for a note after a quick capture</string>
+    <string name="quick_note_helper">A field appears to write what to do. If you write nothing, the capture is saved all the same.</string>
+    <string name="quick_note_saved">Saved to “%1$s” and copied</string>
+    <string name="quick_note_skip">Skip</string>
+    <string name="quick_note_save">Save note</string>
     <string name="edge_side_label">Screen edge</string>
     <string name="edge_side_left">Left</string>
     <string name="edge_side_right">Right</string>
@@ -83,6 +88,10 @@
     <string name="tool_crop">Crop</string>
     <string name="tool_erase">Erase</string>
     <string name="erase_hint">Tap or rub what you want to erase</string>
+    <string name="number_hint">Tap to number. Tap a number to write its note.</string>
+    <string name="number_note_hint">What to do at number %1$d</string>
+    <string name="number_note">Note for number %1$d</string>
+    <string name="number_delete">Delete number</string>
     <string name="text_size">Text size</string>
     <string name="text_delete">Delete text</string>
     <string name="text_done">Done</string>

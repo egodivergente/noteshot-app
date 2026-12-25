@@ -108,6 +108,16 @@ class EditorViewModel(
     /** Text that the size, color and delete controls act on when none is being written. */
     var selectedText by mutableStateOf<Long?>(null); private set
 
+    /** Number whose note the number tool shows: the last one placed or tapped. */
+    var selectedMarker by mutableStateOf<Long?>(null); private set
+
+    /** Set when a number is tapped, so the screen moves the keyboard focus to its note once. */
+    var markerNoteFocus by mutableStateOf(false); private set
+
+    /** Step text of the capture as it reads in the editor; stored with the layers on save. */
+    var caption by mutableStateOf(""); private set
+    private var savedCaption = ""
+
     /** Size for new texts, or that of the text being edited or selected, in "dp-equivalents". */
     var textSize by mutableFloatStateOf(DEFAULT_TEXT_SIZE); private set
 
@@ -152,7 +162,7 @@ class EditorViewModel(
             return
         }
         val draft = repo.readDraft(projectId, captureId)
-        for (layer in (draft ?: data.layers)) {
+        for (layer in (draft?.layers ?: data.layers)) {
             if (layer is PieceLayer) repo.loadPiece(projectId, captureId, layer.key)?.let {
                 pieceCache[layer.key] = it
                 writtenPieceKeys.add(layer.key)
@@ -161,7 +171,9 @@ class EditorViewModel(
         withContext(Dispatchers.Main) {
             captureData = data
             unit = data.width / 360f
-            model = EditorModel(initial = draft ?: data.layers, saved = data.layers)
+            model = EditorModel(initial = draft?.layers ?: data.layers, saved = data.layers)
+            savedCaption = data.caption
+            caption = draft?.caption ?: data.caption
             base = bitmap
             sync()
         }
@@ -171,18 +183,22 @@ class EditorViewModel(
         layers = model.layers
         canUndo = model.canUndo
         canRedo = model.canRedo
-        dirty = model.isDirty
+        dirty = model.isDirty || captionChanged
         crop = base?.let { Shapes.crop(model.layers, it.width, it.height) }
         if (layers.none { it is TextLayer && it.id == selectedText }) selectedText = null
+        if (layers.none { it is MarkerLayer && it.id == selectedMarker }) selectedMarker = null
     }
 
     // ---- tool / style ----
 
     fun selectTool(newTool: Tool) {
         commitText()
+        endMarkerNote()
         if (newTool != Tool.Select) commitFloating()
         dragCancel()
         selectedText = null
+        selectedMarker = null
+        markerNoteFocus = false
         tool = newTool
     }
 
@@ -304,10 +320,62 @@ class EditorViewModel(
 
     // ---- number ----
 
+    /** A new number. It is left selected, so its note can be written right away, but nothing asks for it. */
     fun placeMarker(p: Pt) {
         commitText()
-        model.add(MarkerLayer(model.nextId(), p.x, p.y, MARKER_RADIUS_DP * unit))
+        val id = model.nextId()
+        model.add(MarkerLayer(id, p.x, p.y, MARKER_RADIUS_DP * unit))
+        selectedMarker = id
         sync()
+    }
+
+    fun hitTestMarker(p: Pt): MarkerLayer? =
+        HitTest.mark(layers.filterIsInstance<MarkerLayer>(), p, 6f * unit, LayerRenderer::textBounds) as? MarkerLayer
+
+    /** The number whose note is shown, or null. */
+    val selectedMarkerLayer: MarkerLayer? get() = layers.firstOrNull { it.id == selectedMarker } as? MarkerLayer
+
+    fun markerNumber(id: Long): Int = model.markerNumber(id) ?: 0
+
+    /** Tapping a number: its note is shown and takes the keyboard. */
+    fun selectMarker(id: Long) {
+        commitText()
+        endMarkerNote()
+        selectedMarker = id
+        markerNoteFocus = true
+    }
+
+    fun markerNoteFocusTaken() {
+        markerNoteFocus = false
+    }
+
+    /** Writes the note of the selected number as it is typed; [endMarkerNote] makes it one action. */
+    fun updateMarkerNote(text: String) {
+        val marker = model.layers.firstOrNull { it.id == selectedMarker } as? MarkerLayer ?: return
+        model.previewReplace(marker.copy(note = text.take(NOTE_MAX)))
+        sync()
+    }
+
+    fun endMarkerNote() {
+        model.commitPreview()
+        sync()
+    }
+
+    /** Removes the selected number (and its note); the ones after it are renumbered. */
+    fun deleteMarker() {
+        val id = selectedMarker ?: return
+        selectedMarker = null
+        model.remove(id)
+        sync()
+    }
+
+    // ---- caption ----
+
+    private val captionChanged: Boolean get() = caption.trim() != savedCaption
+
+    fun updateCaption(text: String) {
+        caption = text.take(NOTE_MAX)
+        dirty = model.isDirty || captionChanged
     }
 
     // ---- text ----
@@ -691,6 +759,7 @@ class EditorViewModel(
         val source = base ?: return
         val data = captureData ?: return
         val snapshot = model.layers
+        val newCaption = caption.trim().takeIf { captionChanged }
         saving = true
         viewModelScope.launch(Dispatchers.IO) {
             CaptureBridge.writeJobs[captureId]?.join()
@@ -708,7 +777,7 @@ class EditorViewModel(
                 flat.recycle()
                 writePieces(snapshot)
                 repo.prunePieces(projectId, captureId, snapshot.filterIsInstance<PieceLayer>().map { it.key }.toSet())
-                repo.saveLayers(projectId, captureId, data, snapshot)
+                repo.saveLayers(projectId, captureId, data, snapshot, newCaption)
             }.getOrNull()
             if (updated != null) runCatching { repo.clearDraft(projectId, captureId) }
             withContext(Dispatchers.Main) {
@@ -717,6 +786,9 @@ class EditorViewModel(
                     saveFailed++
                 } else {
                     captureData = updated
+                    savedCaption = updated.caption
+                    // Unless it was edited again while saving, the field now reads what is stored.
+                    if (newCaption == null || caption.trim() == newCaption) caption = updated.caption
                     model.markSaved()
                     sync()
                     onDone()
@@ -735,17 +807,18 @@ class EditorViewModel(
         }
     }
 
-    /** Writes unsaved layers so they survive process death. Called from onStop. */
+    /** Writes unsaved layers and the caption so they survive process death. Called from onStop. */
     fun persistDraft() {
         if (base == null || saving) return
         commitText()
         commitFloating()
-        if (!model.isDirty) return
+        if (!model.isDirty && !captionChanged) return
         val snapshot = model.layers
+        val draftCaption = caption.takeIf { captionChanged }
         app.appScope.launch {
             runCatching {
                 writePieces(snapshot)
-                repo.writeDraft(projectId, captureId, snapshot)
+                repo.writeDraft(projectId, captureId, snapshot, draftCaption)
             }
         }
     }
@@ -753,6 +826,9 @@ class EditorViewModel(
     companion object {
         const val DEFAULT_COLOR = 0xFFE53935.toInt()
         const val MIN_TEXT_SIZE = 10f
+
+        /** Longest caption or note of a number, as in the caption dialog of the project. */
+        const val NOTE_MAX = 300
         const val MAX_TEXT_SIZE = 64f
         private const val DEFAULT_TEXT_SIZE = 22f
         private const val MARKER_RADIUS_DP = 11f

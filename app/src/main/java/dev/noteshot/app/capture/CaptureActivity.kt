@@ -66,7 +66,9 @@ class CaptureActivity : ComponentActivity() {
                     }
                     CaptureBridge.Result.SessionReady ->
                         Toast.makeText(this@CaptureActivity, R.string.session_started_toast, Toast.LENGTH_SHORT).show()
-                    is CaptureBridge.Result.SilentSaved -> Unit // Toasted by CaptureService
+                    is CaptureBridge.Result.SilentSaved ->
+                        // CaptureService has toasted it, unless the note box is the one to say so.
+                        if (result.askNote) QuickNoteActivity.start(this@CaptureActivity, result)
                     CaptureBridge.Result.Failed ->
                         Toast.makeText(this@CaptureActivity, R.string.capture_failed, Toast.LENGTH_SHORT).show()
                 }

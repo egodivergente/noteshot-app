@@ -208,6 +208,22 @@ fun CaptureSettingsSheet(
                         label = { Text(stringResource(R.string.edge_cross_cancel)) },
                     )
                 }
+                // Only a quick capture skips the editor, so only then is there a note to ask for.
+                if (settings.crossAction == CrossGestureAction.QuickSave) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(stringResource(R.string.quick_note_label), style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(R.string.quick_note_helper), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = settings.quickNote,
+                            onCheckedChange = { checked ->
+                                Haptics.tick(view, settings.hapticsEnabled)
+                                prefs.update { it.copy(quickNote = checked) }
+                            },
+                        )
+                    }
+                }
             }
 
             // Side

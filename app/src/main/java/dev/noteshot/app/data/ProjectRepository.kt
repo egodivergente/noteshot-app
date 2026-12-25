@@ -6,12 +6,21 @@ import dev.noteshot.app.model.CaptureData
 import dev.noteshot.app.model.CaptureOrder
 import dev.noteshot.app.model.Layer
 import dev.noteshot.app.model.ProjectData
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+
+/**
+ * What the editor had not saved yet: its layers and, when it was changed there, the caption
+ * ([caption] is null when the editor left it as it was).
+ */
+@Serializable
+data class EditorDraft(val layers: List<Layer>, val caption: String? = null)
 
 /**
  * App-private storage. Layout:
@@ -20,7 +29,7 @@ import java.util.UUID
  * projects/<projectId>/<captureId>.json        capture metadata + layers
  * projects/<projectId>/<captureId>.base.png    untouched capture
  * projects/<projectId>/<captureId>.png         flattened result written on save
- * projects/<projectId>/<captureId>.draft.json  unsaved layers (process-death recovery)
+ * projects/<projectId>/<captureId>.draft.json  unsaved layers and caption (process-death recovery)
  * ```
  * All methods do blocking file IO; call them off the main thread when possible.
  * Nothing here logs image data or text.
@@ -137,13 +146,20 @@ class ProjectRepository(private val root: File) {
 
     /**
      * Stores the editor's layers on top of whatever is on disk now, in one step, so a caption or an
-     * order changed while the editor was open is not overwritten. [fallback] is used for a capture
+     * order changed while the editor was open is not overwritten. [caption] replaces the one on
+     * disk only when the editor changed it (null leaves it alone). [fallback] is used for a capture
      * that has no metadata yet.
      */
-    fun saveLayers(projectId: String, captureId: String, fallback: CaptureData, layers: List<Layer>): CaptureData =
-        synchronized(lock) {
-            (loadCapture(projectId, captureId) ?: fallback).copy(layers = layers).also { saveCapture(it) }
-        }
+    fun saveLayers(
+        projectId: String,
+        captureId: String,
+        fallback: CaptureData,
+        layers: List<Layer>,
+        caption: String? = null,
+    ): CaptureData = synchronized(lock) {
+        val current = loadCapture(projectId, captureId) ?: fallback
+        current.copy(layers = layers, caption = caption ?: current.caption).also { saveCapture(it) }
+    }
 
     fun loadCapture(projectId: String, captureId: String): CaptureData? = runCatching {
         json.decodeFromString<CaptureData>(File(projectDir(projectId), "$captureId.json").readText())
@@ -194,14 +210,20 @@ class ProjectRepository(private val root: File) {
 
     // ---- drafts ----
 
-    fun writeDraft(projectId: String, captureId: String, layers: List<Layer>) =
+    fun writeDraft(projectId: String, captureId: String, layers: List<Layer>, caption: String? = null) =
         writeAtomic(
             File(projectDir(projectId), "$captureId.draft.json"),
-            json.encodeToString(layersSerializer, layers).toByteArray(),
+            json.encodeToString(EditorDraft(layers, caption)).toByteArray(),
         )
 
-    fun readDraft(projectId: String, captureId: String): List<Layer>? = runCatching {
-        json.decodeFromString(layersSerializer, File(projectDir(projectId), "$captureId.draft.json").readText())
+    /** Reads a draft. Up to 1.1.3 a draft was just the list of layers; those are still understood. */
+    fun readDraft(projectId: String, captureId: String): EditorDraft? = runCatching {
+        val element = json.parseToJsonElement(File(projectDir(projectId), "$captureId.draft.json").readText())
+        if (element is JsonArray) {
+            EditorDraft(json.decodeFromJsonElement(layersSerializer, element))
+        } else {
+            json.decodeFromJsonElement(EditorDraft.serializer(), element)
+        }
     }.getOrNull()
 
     fun clearDraft(projectId: String, captureId: String) {

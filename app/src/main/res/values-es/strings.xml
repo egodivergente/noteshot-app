@@ -48,6 +48,11 @@
     <string name="edge_cross_quick_save">Captura rápida</string>
     <string name="edge_cross_open_editor">Abrir editor</string>
     <string name="edge_cross_cancel">Cancelar</string>
+    <string name="quick_note_label">Pedir una nota tras la captura rápida</string>
+    <string name="quick_note_helper">Aparece un campo para escribir qué hay que hacer. Si no escribes nada, la captura se guarda igual.</string>
+    <string name="quick_note_saved">Guardada en «%1$s» y copiada</string>
+    <string name="quick_note_skip">Omitir</string>
+    <string name="quick_note_save">Guardar nota</string>
     <string name="edge_side_label">Borde de pantalla</string>
     <string name="edge_side_left">Izquierdo</string>
     <string name="edge_side_right">Derecho</string>
@@ -82,6 +87,10 @@
     <string name="tool_crop">Recortar</string>
     <string name="tool_erase">Borrar</string>
     <string name="erase_hint">Toca o repasa con el dedo lo que quieras borrar</string>
+    <string name="number_hint">Toca para numerar. Toca un número para escribir su nota.</string>
+    <string name="number_note_hint">Qué hay que hacer en el %1$d</string>
+    <string name="number_note">Nota del número %1$d</string>
+    <string name="number_delete">Borrar número</string>
     <string name="text_size">Tamaño del texto</string>
     <string name="text_delete">Borrar texto</string>
     <string name="text_done">Listo</string>

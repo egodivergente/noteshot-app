@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -146,6 +148,8 @@ fun EditorScreen(vm: EditorViewModel, onExit: () -> Unit, onSaved: () -> Unit) {
     val view = LocalView.current
     val haptics = (context.applicationContext as NoteShotApp).prefs.settings.collectAsState().value.hapticsEnabled
     var confirmDiscard by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    var captionFocused by remember { mutableStateOf(false) }
 
     val requestClose: () -> Unit = {
         vm.commitText()
@@ -176,7 +180,11 @@ fun EditorScreen(vm: EditorViewModel, onExit: () -> Unit, onSaved: () -> Unit) {
                     vm.save(onSaved)
                 },
             )
-            Box(Modifier.weight(1f).fillMaxWidth()) { CanvasArea(vm, haptics, writing) }
+            CaptionStrip(vm) { captionFocused = it }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                // Touching the image ends the writing of the caption, whatever the tool does next.
+                CanvasArea(vm, haptics, writing) { if (captionFocused) focusManager.clearFocus() }
+            }
             ToolOptions(vm, haptics)
             if (!writing) ToolBar(vm, haptics)
         }
@@ -239,8 +247,9 @@ private fun TopBar(vm: EditorViewModel, haptics: Boolean, onClose: () -> Unit, o
 }
 
 @Composable
-private fun CanvasArea(vm: EditorViewModel, haptics: Boolean, writing: Boolean) {
+private fun CanvasArea(vm: EditorViewModel, haptics: Boolean, writing: Boolean, onTouch: () -> Unit) {
     val view = LocalView.current
+    val touched by rememberUpdatedState(onTouch)
     // With the keyboard open the area shrinks, but the image keeps the scale it had without it.
     var visible by remember { mutableStateOf(IntSize.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -253,12 +262,25 @@ private fun CanvasArea(vm: EditorViewModel, haptics: Boolean, writing: Boolean) 
         val fit = remember(size, base.width, base.height) { Fit(size.width, size.height, base.width, base.height) }
 
         Canvas(
-            Modifier.fillMaxSize().testTag(CANVAS_TAG).clipToBounds().pointerInput(fit) { zoomGestures(fit) }.pointerInput(vm.tool, fit, haptics) {
+            Modifier.fillMaxSize().testTag(CANVAS_TAG).clipToBounds().pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    touched()
+                }
+            }.pointerInput(fit) { zoomGestures(fit) }.pointerInput(vm.tool, fit, haptics) {
                 when (vm.tool) {
                     Tool.Pen -> penGestures(vm, fit)
+                    // Tap a number: its note. Tap anywhere else: a new number.
                     Tool.Number -> detectTapGestures {
-                        Haptics.contextClick(view, haptics)
-                        vm.placeMarker(fit.toImage(it))
+                        val p = fit.toImage(it)
+                        val hit = vm.hitTestMarker(p)
+                        if (hit != null) {
+                            Haptics.tick(view, haptics)
+                            vm.selectMarker(hit.id)
+                        } else {
+                            Haptics.contextClick(view, haptics)
+                            vm.placeMarker(p)
+                        }
                     }
                     Tool.Text -> textGestures(vm, fit)
                     Tool.Select -> selectGestures(vm, fit)
@@ -287,12 +309,18 @@ private fun CanvasArea(vm: EditorViewModel, haptics: Boolean, writing: Boolean) 
                     val selected = vm.layers.firstOrNull { it.id == vm.selectedText } as? TextLayer
                     if (selected != null) drawTextFrame(nc, selected, density / fit.s)
                 }
+                if (vm.tool == Tool.Number) {
+                    drawMarkerNoteDots(nc, vm.layers)
+                    vm.selectedMarkerLayer?.let { drawMarkerRing(nc, it, density / fit.s) }
+                }
                 nc.restore()
             }
         }
         val edit = vm.textEdit
         val textBottom = edit?.let { LayerRenderer.textBounds(vm.placed(it)).bottom }
-        SideEffect { fit.reveal(textBottom, visible.height, 12f * density) }
+        // With the keyboard open for the note of a number, that number stays in view as well.
+        val markerBottom = vm.selectedMarkerLayer?.takeIf { writing && vm.tool == Tool.Number }?.let { it.y + it.radius * 1.6f }
+        SideEffect { fit.reveal(textBottom ?: markerBottom, visible.height, 12f * density) }
         if (edit != null) TextOverlay(vm, edit, fit)
         if (fit.zoom > 1.01f) {
             FilledTonalButton(
@@ -460,7 +488,8 @@ private fun ToolOptions(vm: EditorViewModel, haptics: Boolean) {
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
-        Tool.Number, Tool.Blur -> Unit
+        Tool.Number -> NumberBar(vm, haptics)
+        Tool.Blur -> Unit
     }
 }
 

@@ -3,6 +3,8 @@ package dev.noteshot.app.editor
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import dev.noteshot.app.model.Layer
+import dev.noteshot.app.model.MarkerLayer
 import dev.noteshot.app.model.TextLayer
 import kotlin.math.max
 import kotlin.math.min
@@ -29,6 +31,39 @@ internal fun drawTextFrame(nc: Canvas, text: TextLayer, u: Float) {
     val gap = 4f * u
     drawDashedFrame(nc, b.left - gap, b.top - gap, b.right + gap, b.bottom + gap, u)
 }
+
+/**
+ * Dot on the numbers that carry a note. Only the number tool shows it: the saved image keeps
+ * just the number, and the note travels with the export.
+ */
+internal fun drawMarkerNoteDots(nc: Canvas, layers: List<Layer>) {
+    for (layer in layers) {
+        if (layer !is MarkerLayer || layer.note.isBlank()) continue
+        val r = layer.radius
+        val cx = layer.x + r * 0.74f
+        val cy = layer.y - r * 0.74f
+        nc.drawCircle(cx, cy, r * 0.36f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = NOTE_DOT })
+        nc.drawCircle(cx, cy, r * 0.36f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; color = NOTE_DOT_EDGE; strokeWidth = r * 0.1f
+        })
+    }
+}
+
+/** Dashed ring around the number whose note is shown, like the frame of the selected text. */
+internal fun drawMarkerRing(nc: Canvas, marker: MarkerLayer, u: Float) {
+    val radius = marker.radius + 5f * u
+    nc.drawCircle(marker.x, marker.y, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = 0xFFFFFFFF.toInt(); strokeWidth = 3f * u
+    })
+    nc.drawCircle(marker.x, marker.y, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = 0xFF000000.toInt(); strokeWidth = 1.5f * u
+        pathEffect = DashPathEffect(floatArrayOf(6f * u, 6f * u), 0f)
+    })
+}
+
+// The gold and navy of the app, so the dot reads as part of NoteShot and not of the capture.
+private const val NOTE_DOT = 0xFFE2B85C.toInt()
+private const val NOTE_DOT_EDGE = 0xFF12161F.toInt()
 
 private fun drawDashedFrame(nc: Canvas, left: Float, top: Float, right: Float, bottom: Float, u: Float) {
     nc.drawRect(left, top, right, bottom, Paint(Paint.ANTI_ALIAS_FLAG).apply {

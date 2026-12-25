@@ -168,7 +168,8 @@ class EdgeTriggerService : Service() {
                     }
                     CaptureBridge.Result.Failed ->
                         Toast.makeText(this@EdgeTriggerService, R.string.capture_failed, Toast.LENGTH_SHORT).show()
-                    is CaptureBridge.Result.SilentSaved,
+                    is CaptureBridge.Result.SilentSaved ->
+                        if (result.askNote) QuickNoteActivity.start(this@EdgeTriggerService, result)
                     CaptureBridge.Result.SessionReady -> Unit
                 }
             }

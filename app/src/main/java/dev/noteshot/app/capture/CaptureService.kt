@@ -352,6 +352,7 @@ class CaptureService : Service() {
         }
 
         if (silentSave) {
+            val askNote = app.prefs.current.quickNote
             CaptureBridge.writeJobs[data.id] = app.appScope.launch {
                 val saved = runCatching {
                     app.repo.writeBase(data.projectId, data.id, bitmap)
@@ -367,12 +368,17 @@ class CaptureService : Service() {
                             app.getSystemService(ClipboardManager::class.java)
                                 .setPrimaryClip(ClipData.newUri(app.contentResolver, "NoteShot", uri))
                         }
-                        Toast.makeText(
-                            app,
-                            app.getString(R.string.capture_quick_saved, project.name),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                        publishResult(CaptureBridge.Result.SilentSaved(project.name), forOverlay)
+                        if (!askNote) {
+                            Toast.makeText(
+                                app,
+                                app.getString(R.string.capture_quick_saved, project.name),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        publishResult(
+                            CaptureBridge.Result.SilentSaved(project.name, project.id, data.id, askNote),
+                            forOverlay,
+                        )
                     } else {
                         Toast.makeText(app, R.string.capture_failed, Toast.LENGTH_SHORT).show()
                         publishResult(CaptureBridge.Result.Failed, forOverlay)

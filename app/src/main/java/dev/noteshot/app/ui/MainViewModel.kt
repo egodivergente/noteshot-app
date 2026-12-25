@@ -8,12 +8,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.noteshot.app.NoteShotApp
+import dev.noteshot.app.editor.LayerRenderer
 import dev.noteshot.app.export.ExportFormat
 import dev.noteshot.app.export.ExportItem
 import dev.noteshot.app.export.ExportNaming
 import dev.noteshot.app.export.ExportPdf
 import dev.noteshot.app.export.ExportZip
 import dev.noteshot.app.export.ImageShare
+import dev.noteshot.app.export.MarkCrops
+import dev.noteshot.app.export.Marks
 import dev.noteshot.app.model.CaptureData
 import dev.noteshot.app.model.ProjectData
 import kotlinx.coroutines.Dispatchers
@@ -126,19 +129,28 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
     fun exportName(project: ProjectData): String =
         ExportNaming.fileName(project.name, System.currentTimeMillis(), exportFormat)
 
+    /** Each capture with its marks as data: the notes of its numbers and where every mark is. */
     private fun items(projectId: String, captures: List<CaptureData>) =
-        captures.map { ExportItem(repo.imageFile(projectId, it.id), it.createdAt, it.caption) }
+        captures.map {
+            ExportItem(
+                repo.imageFile(projectId, it.id),
+                it.createdAt,
+                it.caption,
+                Marks.of(it.layers, it.width, it.height, LayerRenderer::textBounds),
+            )
+        }
 
     private fun write(out: OutputStream, format: ExportFormat, project: ProjectData, captures: List<CaptureData>) {
         when (format) {
-            ExportFormat.Zip -> ExportZip.write(out, items(project.id, captures))
+            ExportFormat.Zip -> ExportZip.write(out, items(project.id, captures), crops = MarkCrops::pngs)
             ExportFormat.Pdf -> ExportPdf.write(out, project.name, items(project.id, captures))
         }
     }
 
     /**
      * Copies the captures as 001.png, 002.png… into the export cache, in creation order, and returns
-     * them with the text to share (header + one line per capture that has a note). Like [buildExport],
+     * them with the text to share (header + one line per capture that has a note, then the notes of
+     * its numbers). The enlarged cuts stay in the ZIP: a chat takes few files. Like [buildExport],
      * it sets exportedAt and remembers what was shared, so the delete-after-sharing question still works.
      * Null when there is nothing to share or a copy fails.
      */
@@ -157,7 +169,8 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
             }
             runCatching { repo.markExported(projectId, System.currentTimeMillis()) }
             withContext(Dispatchers.Main) { sharedCaptureIds = captures.map { it.id } }
-            ImageShare(files, ExportNaming.shareText(header(captures.size), captures.map { it.caption }))
+            val numberNotes = captures.map { Marks.of(it.layers, it.width, it.height).numberNotes }
+            ImageShare(files, ExportNaming.shareText(header(captures.size), captures.map { it.caption }, numberNotes))
         }.onFailure { dir.listFiles()?.forEach { it.delete() } } // no partial copies left in the cache
             .getOrNull()
     }

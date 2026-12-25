@@ -20,6 +20,8 @@ data class CaptureSettings(
     val keepSession: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val crossAction: CrossGestureAction = CrossGestureAction.QuickSave,
+    /** After a quick capture, offer a box to write its note. Off unless the person asks for it. */
+    val quickNote: Boolean = false,
 )
 
 class CapturePreferences(context: Context) {
@@ -51,6 +53,7 @@ class CapturePreferences(context: Context) {
             keepSession = prefs.getBoolean(KEY_KEEP_SESSION, true),
             hapticsEnabled = prefs.getBoolean(KEY_HAPTICS, true),
             crossAction = decodeCrossAction(prefs.getString(KEY_CROSS_ACTION, null)),
+            quickNote = prefs.getBoolean(KEY_QUICK_NOTE, false),
         ),
     )
 
@@ -65,6 +68,7 @@ class CapturePreferences(context: Context) {
             .putBoolean(KEY_KEEP_SESSION, s.keepSession)
             .putBoolean(KEY_HAPTICS, s.hapticsEnabled)
             .putString(KEY_CROSS_ACTION, encodeCrossAction(s.crossAction))
+            .putBoolean(KEY_QUICK_NOTE, s.quickNote)
             .apply()
     }
 
@@ -117,5 +121,6 @@ class CapturePreferences(context: Context) {
         const val KEY_KEEP_SESSION = "keep_session"
         const val KEY_HAPTICS = "haptics"
         const val KEY_CROSS_ACTION = "cross_action"
+        const val KEY_QUICK_NOTE = "quick_note"
     }
 }
