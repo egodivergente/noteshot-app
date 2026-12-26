@@ -13,17 +13,21 @@ import dev.noteshot.app.NoteShotApp
 import dev.noteshot.app.capture.CaptureBridge
 import dev.noteshot.app.model.ArrowLayer
 import dev.noteshot.app.model.BlurLayer
+import dev.noteshot.app.model.Box
 import dev.noteshot.app.model.CaptureData
 import dev.noteshot.app.model.CropLayer
 import dev.noteshot.app.model.RectLayer
 import dev.noteshot.app.model.Shapes
 import dev.noteshot.app.model.EditorModel
+import dev.noteshot.app.model.HitTest
 import dev.noteshot.app.model.Layer
 import dev.noteshot.app.model.MarkerLayer
 import dev.noteshot.app.model.Pt
 import dev.noteshot.app.model.StrokeLayer
+import dev.noteshot.app.model.TextFit
 import dev.noteshot.app.model.TextLayer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import dev.noteshot.app.model.HoleFill
@@ -38,9 +42,12 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-enum class Tool { Pen, Arrow, Rect, Text, Number, Blur, Crop, Select }
+enum class Tool { Pen, Arrow, Rect, Text, Number, Blur, Crop, Select, Erase }
 
-/** Text box being edited inline. [id] is null while it is a brand-new box. */
+/**
+ * Text box being edited inline. [id] is null while it is a brand-new box. (x, y) is where the user
+ * put it; [EditorViewModel.placed] gives where it is drawn so that it stays whole inside the image.
+ */
 data class TextEdit(
     val id: Long?,
     val x: Float,
@@ -48,6 +55,7 @@ data class TextEdit(
     val text: String,
     val color: Int,
     val size: Float,
+    val wrap: Float,
 )
 
 /**
@@ -98,6 +106,28 @@ class EditorViewModel(
     var textEdit by mutableStateOf<TextEdit?>(null); private set
     var textSession by mutableIntStateOf(0); private set
 
+    /** Text that the size, color and delete controls act on when none is being written. */
+    var selectedText by mutableStateOf<Long?>(null); private set
+
+    /** Number whose note the number tool shows: the last one placed or tapped. */
+    var selectedMarker by mutableStateOf<Long?>(null); private set
+
+    /** Set when a number is tapped, so the screen moves the keyboard focus to its note once. */
+    var markerNoteFocus by mutableStateOf(false); private set
+
+    /** Step text of the capture as it reads in the editor; stored with the layers on save. */
+    var caption by mutableStateOf(""); private set
+    private var savedCaption = ""
+
+    /** Size for new texts, or that of the text being edited or selected, in "dp-equivalents". */
+    var textSize by mutableFloatStateOf(DEFAULT_TEXT_SIZE); private set
+
+    /** Text as it was when the size control was grabbed. */
+    private var resizeFrom: TextLayer? = null
+
+    /** Tool to go back to when the eraser is switched off. */
+    private var toolBeforeErase = Tool.Pen
+
     // Stroke being drawn (kept outside Compose state for speed; liveVersion triggers redraws).
     val livePoints = ArrayList<Pt>()
     var liveColor = color; private set
@@ -108,6 +138,11 @@ class EditorViewModel(
     // Selection tool state.
     val pieceCache = ConcurrentHashMap<String, Bitmap>()
     private val writtenPieceKeys = ConcurrentHashMap.newKeySet<String>()
+
+    /** Last write or removal of the draft; saving and leaving wait for it so it cannot come back. */
+    private var draftJob: Job? = null
+    private var draftOnDisk = false
+    private var discarded = false
     var selMode by mutableStateOf(SelMode.Lasso); private set
     var selTransparent by mutableStateOf(false); private set
     var sel by mutableStateOf<Sel?>(null); private set
@@ -133,7 +168,7 @@ class EditorViewModel(
             return
         }
         val draft = repo.readDraft(projectId, captureId)
-        for (layer in (draft ?: data.layers)) {
+        for (layer in (draft?.layers ?: data.layers)) {
             if (layer is PieceLayer) repo.loadPiece(projectId, captureId, layer.key)?.let {
                 pieceCache[layer.key] = it
                 writtenPieceKeys.add(layer.key)
@@ -142,7 +177,10 @@ class EditorViewModel(
         withContext(Dispatchers.Main) {
             captureData = data
             unit = data.width / 360f
-            model = EditorModel(initial = draft ?: data.layers, saved = data.layers)
+            model = EditorModel(initial = draft?.layers ?: data.layers, saved = data.layers)
+            savedCaption = data.caption
+            caption = draft?.caption ?: data.caption
+            draftOnDisk = draft != null
             base = bitmap
             sync()
         }
@@ -152,21 +190,43 @@ class EditorViewModel(
         layers = model.layers
         canUndo = model.canUndo
         canRedo = model.canRedo
-        dirty = model.isDirty
+        dirty = model.isDirty || captionChanged
         crop = base?.let { Shapes.crop(model.layers, it.width, it.height) }
+        if (layers.none { it is TextLayer && it.id == selectedText }) selectedText = null
+        if (layers.none { it is MarkerLayer && it.id == selectedMarker }) selectedMarker = null
     }
 
     // ---- tool / style ----
 
     fun selectTool(newTool: Tool) {
         commitText()
+        endMarkerNote()
         if (newTool != Tool.Select) commitFloating()
         dragCancel()
+        selectedText = null
+        selectedMarker = null
+        markerNoteFocus = false
         tool = newTool
+    }
+
+    fun toggleErase() {
+        if (tool == Tool.Erase) {
+            selectTool(toolBeforeErase)
+        } else {
+            toolBeforeErase = tool
+            selectTool(Tool.Erase)
+        }
     }
 
     fun selectColor(newColor: Int) {
         color = newColor
+        if (tool != Tool.Text) return
+        if (textEdit != null) {
+            textEdit = textEdit?.copy(color = newColor)
+        } else {
+            selectedLayer()?.let { model.replace(it.copy(color = newColor)) }
+            sync()
+        }
     }
 
     fun setWidth(newWidthDp: Float) {
@@ -267,34 +327,150 @@ class EditorViewModel(
 
     // ---- number ----
 
+    /** A new number. It is left selected, so its note can be written right away, but nothing asks for it. */
     fun placeMarker(p: Pt) {
         commitText()
-        model.add(MarkerLayer(model.nextId(), p.x, p.y, MARKER_RADIUS_DP * unit))
+        val id = model.nextId()
+        model.add(MarkerLayer(id, p.x, p.y, MARKER_RADIUS_DP * unit))
+        selectedMarker = id
         sync()
+    }
+
+    fun hitTestMarker(p: Pt): MarkerLayer? =
+        HitTest.mark(layers.filterIsInstance<MarkerLayer>(), p, 6f * unit, LayerRenderer::textBounds) as? MarkerLayer
+
+    /** The number whose note is shown, or null. */
+    val selectedMarkerLayer: MarkerLayer? get() = layers.firstOrNull { it.id == selectedMarker } as? MarkerLayer
+
+    fun markerNumber(id: Long): Int = model.markerNumber(id) ?: 0
+
+    /** Tapping a number: its note is shown and takes the keyboard. */
+    fun selectMarker(id: Long) {
+        commitText()
+        endMarkerNote()
+        selectedMarker = id
+        markerNoteFocus = true
+    }
+
+    fun markerNoteFocusTaken() {
+        markerNoteFocus = false
+    }
+
+    /** Writes the note of the selected number as it is typed; [endMarkerNote] makes it one action. */
+    fun updateMarkerNote(text: String) {
+        val marker = model.layers.firstOrNull { it.id == selectedMarker } as? MarkerLayer ?: return
+        model.previewReplace(marker.copy(note = text.take(NOTE_MAX)))
+        sync()
+    }
+
+    fun endMarkerNote() {
+        model.commitPreview()
+        sync()
+    }
+
+    /** Removes the selected number (and its note); the ones after it are renumbered. */
+    fun deleteMarker() {
+        val id = selectedMarker ?: return
+        selectedMarker = null
+        model.remove(id)
+        sync()
+    }
+
+    // ---- caption ----
+
+    private val captionChanged: Boolean get() = caption.trim() != savedCaption
+
+    fun updateCaption(text: String) {
+        caption = text.take(NOTE_MAX)
+        dirty = model.isDirty || captionChanged
     }
 
     // ---- text ----
 
-    private fun currentTextSize() = (10f + widthDp * 3f) * unit
+    private val textMargin: Float get() = 6f * unit
 
-    fun hitTestText(p: Pt): TextLayer? {
-        val slop = 8f * unit
-        return layers.filterIsInstance<TextLayer>().lastOrNull {
-            val r = LayerRenderer.textBounds(it)
-            p.x >= r.left - slop && p.x <= r.right + slop && p.y >= r.top - slop && p.y <= r.bottom + slop
+    /** Part of the image that is saved: the crop in force or all of it. */
+    private fun savedArea(): Box {
+        val c = crop
+        val image = base
+        return when {
+            c != null -> Box(c[0].toFloat(), c[1].toFloat(), c[2].toFloat(), c[3].toFloat())
+            image != null -> Box(0f, 0f, image.width.toFloat(), image.height.toFloat())
+            else -> Box(0f, 0f, 1f, 1f)
         }
     }
 
+    /** [layer] moved the least needed to be whole inside the saved image. */
+    private fun fitted(layer: TextLayer): TextLayer {
+        val b = LayerRenderer.textBounds(layer)
+        val p = TextFit.place(layer.x, layer.y, b.width, b.height, savedArea(), textMargin)
+        return layer.copy(x = p.x, y = p.y)
+    }
+
+    /** The box being edited as it will be saved. */
+    fun placed(edit: TextEdit): TextLayer =
+        fitted(TextLayer(edit.id ?: 0L, edit.text, edit.x, edit.y, edit.color, edit.size, edit.wrap))
+
+    private fun selectedLayer(): TextLayer? = model.layers.firstOrNull { it.id == selectedText } as? TextLayer
+
+    fun hitTestText(p: Pt): TextLayer? =
+        HitTest.mark(layers.filterIsInstance<TextLayer>(), p, 8f * unit, LayerRenderer::textBounds) as? TextLayer
+
     fun beginTextNew(p: Pt) {
         commitText()
-        textEdit = TextEdit(null, p.x, p.y, "", color, currentTextSize())
+        selectedText = null
+        val wrap = TextFit.wrapWidth(p.x, savedArea(), textMargin)
+        textEdit = TextEdit(null, p.x, p.y, "", color, textSize * unit, wrap)
         textSession++
     }
 
-    fun beginTextEdit(layer: TextLayer) {
+    fun beginTextEdit(id: Long) {
         commitText()
-        textEdit = TextEdit(layer.id, layer.x, layer.y, layer.text, layer.color, layer.size)
+        val layer = model.layers.firstOrNull { it.id == id } as? TextLayer ?: return
+        selectText(layer)
+        val wrap = TextFit.wrapWidth(layer.x, savedArea(), textMargin, layer.wrap)
+        textEdit = TextEdit(layer.id, layer.x, layer.y, layer.text, layer.color, layer.size, wrap)
         textSession++
+        sync()
+    }
+
+    fun selectText(layer: TextLayer) {
+        selectedText = layer.id
+        textSize = (layer.size / unit).coerceIn(MIN_TEXT_SIZE, MAX_TEXT_SIZE)
+        color = layer.color
+    }
+
+    /**
+     * Resizes the text being edited or selected as the control moves; [endTextSize] makes it one
+     * action. The box grows with the letters, so lines keep their breaks while they fit the image.
+     */
+    fun changeTextSize(newSize: Float) {
+        textSize = newSize
+        val size = newSize * unit
+        val edit = textEdit
+        val layer = edit?.let(::placed) ?: selectedLayer() ?: return
+        val from = resizeFrom ?: layer.also { resizeFrom = it }
+        val wrap = TextFit.wrapWidth(from.x, savedArea(), textMargin, from.wrap * size / from.size)
+        if (edit != null) {
+            textEdit = edit.copy(size = size, wrap = wrap)
+        } else {
+            model.previewReplace(fitted(from.copy(size = size, wrap = wrap)))
+            sync()
+        }
+    }
+
+    fun endTextSize() {
+        resizeFrom = null
+        model.commitPreview()
+        sync()
+    }
+
+    /** Deletes the text being edited or selected. */
+    fun deleteText() {
+        val id = textEdit?.id ?: selectedText
+        textEdit = null
+        selectedText = null
+        if (id != null) model.remove(id)
         sync()
     }
 
@@ -305,27 +481,55 @@ class EditorViewModel(
     fun commitText() {
         val edit = textEdit ?: return
         textEdit = null
-        val blank = edit.text.isBlank()
+        val layer = placed(edit.copy(text = edit.text.trimEnd()))
         when {
-            edit.id == null && !blank ->
-                model.add(TextLayer(model.nextId(), edit.text, edit.x, edit.y, edit.color, edit.size))
-            edit.id != null && blank -> model.remove(edit.id)
-            edit.id != null -> {
-                val existing = model.layers.firstOrNull { it.id == edit.id } as? TextLayer
-                if (existing != null) model.replace(existing.copy(text = edit.text))
+            layer.text.isBlank() -> edit.id?.let(model::remove)
+            edit.id == null -> {
+                val id = model.nextId()
+                model.add(layer.copy(id = id))
+                selectedText = id
             }
+            else -> model.replace(layer)
         }
         sync()
     }
 
-    fun moveText(id: Long, dx: Float, dy: Float) {
+    /** Moves a text box towards (x, y); it stops at the edges of the saved image. */
+    fun moveText(id: Long, x: Float, y: Float) {
         val layer = model.layers.firstOrNull { it.id == id } as? TextLayer ?: return
-        model.previewReplace(layer.copy(x = layer.x + dx, y = layer.y + dy))
+        model.previewReplace(fitted(layer.copy(x = x, y = y)))
         sync()
     }
 
     fun endMove() {
         model.commitPreview()
+        sync()
+    }
+
+    // ---- eraser ----
+
+    val canErase: Boolean get() = layers.any { it !is CropLayer }
+
+    /** Removes the text, stroke, arrow, frame or number under the finger. [eraseEnd] makes the pass one action. */
+    fun eraseAt(p: Pt, slop: Float): Boolean = erase(HitTest.mark(model.layers, p, slop, LayerRenderer::textBounds))
+
+    /** Removes the hidden area or moved piece under a tap. */
+    fun eraseRegionAt(p: Pt): Boolean = erase(HitTest.region(model.layers, p))
+
+    private fun erase(layer: Layer?): Boolean {
+        if (layer == null) return false
+        model.previewRemove(layer.id)
+        sync()
+        return true
+    }
+
+    fun eraseEnd() {
+        model.commitPreview()
+        sync()
+    }
+
+    fun eraseCancel() {
+        model.cancelPreview()
         sync()
     }
 
@@ -562,8 +766,11 @@ class EditorViewModel(
         val source = base ?: return
         val data = captureData ?: return
         val snapshot = model.layers
+        val newCaption = caption.trim().takeIf { captionChanged }
         saving = true
+        val pendingDraft = draftJob
         viewModelScope.launch(Dispatchers.IO) {
+            pendingDraft?.join()
             CaptureBridge.writeJobs[captureId]?.join()
             val updated = runCatching {
                 // The background write of a new capture may have failed; the base must exist to re-edit.
@@ -579,7 +786,7 @@ class EditorViewModel(
                 flat.recycle()
                 writePieces(snapshot)
                 repo.prunePieces(projectId, captureId, snapshot.filterIsInstance<PieceLayer>().map { it.key }.toSet())
-                repo.saveLayers(projectId, captureId, data, snapshot)
+                repo.saveLayers(projectId, captureId, data, snapshot, newCaption)
             }.getOrNull()
             if (updated != null) runCatching { repo.clearDraft(projectId, captureId) }
             withContext(Dispatchers.Main) {
@@ -588,7 +795,11 @@ class EditorViewModel(
                     saveFailed++
                 } else {
                     captureData = updated
-                    model.markSaved()
+                    savedCaption = updated.caption
+                    // Unless it was edited again while saving, the field now reads what is stored.
+                    if (newCaption == null || caption.trim() == newCaption) caption = updated.caption
+                    draftOnDisk = false
+                    model.markSaved(snapshot)
                     sync()
                     onDone()
                 }
@@ -596,33 +807,60 @@ class EditorViewModel(
         }
     }
 
-    /** Leaves without saving. A capture that was never saved is removed from the project. */
+    /**
+     * Leaves without saving. A new capture nobody worked on is removed from the project; one that
+     * was saved meanwhile (from the project grid, or before Android brought this editor back) stays.
+     */
     fun discard(onDone: () -> Unit) {
+        if (saving || discarded) return
+        discarded = true
+        val pendingDraft = draftJob
         viewModelScope.launch(Dispatchers.IO) {
+            pendingDraft?.join()
             CaptureBridge.writeJobs[captureId]?.join()
             repo.clearDraft(projectId, captureId)
-            if (isNew) repo.deleteCapture(projectId, captureId)
+            if (isNew && repo.isUntouched(projectId, captureId)) repo.deleteCapture(projectId, captureId)
             withContext(Dispatchers.Main) { onDone() }
         }
     }
 
-    /** Writes unsaved layers so they survive process death. Called from onStop. */
+    /** Writes unsaved layers and the caption so they survive process death. Called from onStop. */
     fun persistDraft() {
-        if (base == null || saving) return
+        if (base == null || saving || discarded) return
         commitText()
         commitFloating()
-        if (!model.isDirty) return
+        val previous = draftJob
+        if (!model.isDirty && !captionChanged) {
+            // Everything was undone: the draft written before would bring it back.
+            if (draftOnDisk) {
+                draftOnDisk = false
+                draftJob = app.appScope.launch {
+                    previous?.join()
+                    repo.clearDraft(projectId, captureId)
+                }
+            }
+            return
+        }
+        draftOnDisk = true
         val snapshot = model.layers
-        app.appScope.launch {
+        val draftCaption = caption.takeIf { captionChanged }
+        draftJob = app.appScope.launch {
+            previous?.join()
             runCatching {
                 writePieces(snapshot)
-                repo.writeDraft(projectId, captureId, snapshot)
+                repo.writeDraft(projectId, captureId, snapshot, draftCaption)
             }
         }
     }
 
     companion object {
         const val DEFAULT_COLOR = 0xFFE53935.toInt()
+        const val MIN_TEXT_SIZE = 10f
+
+        /** Longest caption or note of a number, as in the caption dialog of the project. */
+        const val NOTE_MAX = 300
+        const val MAX_TEXT_SIZE = 64f
+        private const val DEFAULT_TEXT_SIZE = 22f
         private const val MARKER_RADIUS_DP = 11f
         private const val BLUR_BLOCK_DP = 10f
     }

@@ -193,4 +193,86 @@ class EditorModelTest {
         val decoded = json.decodeFromString<CaptureData>(json.encodeToString(data))
         assertEquals(data, decoded)
     }
+
+    @Test
+    fun eraserPassIsOneAction() {
+        val m = EditorModel()
+        m.add(stroke(1))
+        m.add(text(2))
+        m.add(marker(3))
+        m.previewRemove(1)
+        m.previewRemove(2)
+        m.commitPreview()
+        assertEquals(listOf<Layer>(marker(3)), m.layers)
+        assertTrue(m.undo())
+        assertEquals(listOf(stroke(1), text(2), marker(3)), m.layers)
+    }
+
+    @Test
+    fun cancelledEraserPassRestoresEverything() {
+        val m = EditorModel(listOf(stroke(1), text(2)))
+        m.previewRemove(1)
+        m.cancelPreview()
+        assertEquals(listOf(stroke(1), text(2)), m.layers)
+        assertFalse(m.canUndo)
+    }
+
+    @Test
+    fun markerSavedBefore120StillLoadsWithoutANote() {
+        val old = """{"id":3,"x":30.0,"y":20.0,"radius":30.0}"""
+        assertEquals(marker(3), Json.decodeFromString(MarkerLayer.serializer(), old))
+        assertEquals("", marker(3).note)
+    }
+
+    @Test
+    fun markerNoteSurvivesJsonRoundTrip() {
+        val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+        val data = CaptureData("c", "p", 1L, 10, 10, listOf(marker(1).copy(note = "más grande\ny \"centrado\"")), caption = "paso 1")
+        assertEquals(data, json.decodeFromString<CaptureData>(json.encodeToString(data)))
+    }
+
+    @Test
+    fun writingTheNoteOfANumberIsOneAction() {
+        val m = EditorModel()
+        m.add(marker(1))
+        m.add(marker(2))
+        m.markSaved()
+        "más".indices.forEach { m.previewReplace(marker(2).copy(note = "más".substring(0, it + 1))) }
+        m.commitPreview()
+        assertEquals("más", (m.layers[1] as MarkerLayer).note)
+        assertTrue(m.isDirty) // a note alone is a change worth saving
+        assertEquals(2, m.markerNumber(2)) // and it does not renumber anything
+        assertTrue(m.undo())
+        assertEquals(listOf<Layer>(marker(1), marker(2)), m.layers)
+        assertFalse(m.isDirty)
+    }
+
+    @Test
+    fun aNoteLeftAsItWasIsNotAnAction() {
+        val m = EditorModel()
+        m.add(marker(1))
+        m.previewReplace(marker(1).copy(note = "x"))
+        m.previewReplace(marker(1))
+        m.commitPreview()
+        assertTrue(m.undo())
+        assertTrue(m.layers.isEmpty())
+    }
+
+    @Test
+    fun textSavedBefore113StillLoads() {
+        val old = """{"id":2,"text":"hola","x":1.0,"y":2.0,"color":-1,"size":20.0}"""
+        assertEquals(0f, Json.decodeFromString(TextLayer.serializer(), old).wrap, 0f)
+    }
+
+    @Test
+    fun whatChangesWhileSavingIsStillUnsaved() {
+        val m = EditorModel()
+        m.add(MarkerLayer(1, 10f, 10f, 5f))
+        val written = m.layers
+        m.add(MarkerLayer(2, 20f, 20f, 5f))
+        m.markSaved(written)
+        assertTrue(m.isDirty)
+        m.undo()
+        assertFalse(m.isDirty)
+    }
 }

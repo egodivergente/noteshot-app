@@ -2,16 +2,29 @@ package dev.noteshot.app.data
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
 import dev.noteshot.app.model.CaptureData
 import dev.noteshot.app.model.CaptureOrder
 import dev.noteshot.app.model.Layer
 import dev.noteshot.app.model.ProjectData
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
+
+/**
+ * What the editor had not saved yet: its layers and, when it was changed there, the caption
+ * ([caption] is null when the editor left it as it was).
+ */
+@Serializable
+data class EditorDraft(val layers: List<Layer>, val caption: String? = null)
 
 /**
  * App-private storage. Layout:
@@ -20,7 +33,7 @@ import java.util.UUID
  * projects/<projectId>/<captureId>.json        capture metadata + layers
  * projects/<projectId>/<captureId>.base.png    untouched capture
  * projects/<projectId>/<captureId>.png         flattened result written on save
- * projects/<projectId>/<captureId>.draft.json  unsaved layers (process-death recovery)
+ * projects/<projectId>/<captureId>.draft.json  unsaved layers and caption (process-death recovery)
  * ```
  * All methods do blocking file IO; call them off the main thread when possible.
  * Nothing here logs image data or text.
@@ -110,14 +123,28 @@ class ProjectRepository(private val root: File) {
         return File(dir, "$captureId.png").takeIf { it.exists() } ?: File(dir, "$captureId.base.png")
     }
 
-    fun loadThumbnail(projectId: String, captureId: String, maxSide: Int): Bitmap? {
+    /**
+     * The centre of the capture at exactly [width] × [height] pixels. Decoding stops one power of two
+     * above that size and the rest is a filtered scale, so small text stays legible in the grid.
+     */
+    fun loadThumbnail(projectId: String, captureId: String, width: Int, height: Int): Bitmap? {
         val file = imageFile(projectId, captureId)
-        if (!file.exists()) return null
+        if (width <= 0 || height <= 0 || !file.exists()) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
-        return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        while (bounds.outWidth / (sample * 2) >= width && bounds.outHeight / (sample * 2) >= height) sample *= 2
+        val source = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val scale = maxOf(width / source.width.toFloat(), height / source.height.toFloat())
+        val matrix = Matrix().apply {
+            setScale(scale, scale)
+            // Near the top, just past the status bar: that is where a screen says what it is.
+            postTranslate((width - source.width * scale) / 2f, (height - source.height * scale) * 0.08f)
+        }
+        val thumbnail = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(thumbnail).drawBitmap(source, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+        source.recycle()
+        return thumbnail
     }
 
     // ---- captures ----
@@ -137,13 +164,20 @@ class ProjectRepository(private val root: File) {
 
     /**
      * Stores the editor's layers on top of whatever is on disk now, in one step, so a caption or an
-     * order changed while the editor was open is not overwritten. [fallback] is used for a capture
+     * order changed while the editor was open is not overwritten. [caption] replaces the one on
+     * disk only when the editor changed it (null leaves it alone). [fallback] is used for a capture
      * that has no metadata yet.
      */
-    fun saveLayers(projectId: String, captureId: String, fallback: CaptureData, layers: List<Layer>): CaptureData =
-        synchronized(lock) {
-            (loadCapture(projectId, captureId) ?: fallback).copy(layers = layers).also { saveCapture(it) }
-        }
+    fun saveLayers(
+        projectId: String,
+        captureId: String,
+        fallback: CaptureData,
+        layers: List<Layer>,
+        caption: String? = null,
+    ): CaptureData = synchronized(lock) {
+        val current = loadCapture(projectId, captureId) ?: fallback
+        current.copy(layers = layers, caption = caption ?: current.caption).also { saveCapture(it) }
+    }
 
     fun loadCapture(projectId: String, captureId: String): CaptureData? = runCatching {
         json.decodeFromString<CaptureData>(File(projectDir(projectId), "$captureId.json").readText())
@@ -175,6 +209,16 @@ class ProjectRepository(private val root: File) {
         prunePieces(projectId, captureId, emptySet())
     }
 
+    /**
+     * Whether the capture holds nothing but the screen as it was taken: never saved from the editor
+     * and without a caption. Only then may leaving its first editor take it away.
+     */
+    fun isUntouched(projectId: String, captureId: String): Boolean {
+        if (File(projectDir(projectId), "$captureId.png").exists()) return false
+        val data = loadCapture(projectId, captureId) ?: return true
+        return data.layers.isEmpty() && data.caption.isEmpty()
+    }
+
     // ---- selection pieces ----
 
     fun writePiece(projectId: String, captureId: String, key: String, bitmap: Bitmap) =
@@ -194,15 +238,25 @@ class ProjectRepository(private val root: File) {
 
     // ---- drafts ----
 
-    fun writeDraft(projectId: String, captureId: String, layers: List<Layer>) =
+    fun writeDraft(projectId: String, captureId: String, layers: List<Layer>, caption: String? = null) =
         writeAtomic(
             File(projectDir(projectId), "$captureId.draft.json"),
-            json.encodeToString(layersSerializer, layers).toByteArray(),
+            json.encodeToString(EditorDraft(layers, caption)).toByteArray(),
         )
 
-    fun readDraft(projectId: String, captureId: String): List<Layer>? = runCatching {
-        json.decodeFromString(layersSerializer, File(projectDir(projectId), "$captureId.draft.json").readText())
+    /** Reads a draft. Up to 1.1.3 a draft was just the list of layers; those are still understood. */
+    fun readDraft(projectId: String, captureId: String): EditorDraft? = runCatching {
+        val element = json.parseToJsonElement(File(projectDir(projectId), "$captureId.draft.json").readText())
+        if (element is JsonArray) {
+            EditorDraft(json.decodeFromJsonElement(layersSerializer, element))
+        } else {
+            json.decodeFromJsonElement(EditorDraft.serializer(), element)
+        }
     }.getOrNull()
+
+    /** Whether an editor left marks or a caption that are not saved, and so not in an export either. */
+    fun hasDraft(projectId: String, captureId: String): Boolean =
+        File(projectDir(projectId), "$captureId.draft.json").exists()
 
     fun clearDraft(projectId: String, captureId: String) {
         File(projectDir(projectId), "$captureId.draft.json").delete()
@@ -212,18 +266,22 @@ class ProjectRepository(private val root: File) {
 
     private fun projectDir(projectId: String): File = File(root, projectId).also { it.mkdirs() }
 
-    private fun writePng(target: File, bitmap: Bitmap) {
-        val tmp = File(target.parentFile, target.name + ".tmp")
-        FileOutputStream(tmp).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        if (!tmp.renameTo(target)) {
-            tmp.copyTo(target, overwrite = true)
-            tmp.delete()
-        }
+    private fun writePng(target: File, bitmap: Bitmap) = replace(target) { out ->
+        // compress() answers false instead of throwing when it runs out of space.
+        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) throw IOException("PNG not written")
     }
 
-    private fun writeAtomic(target: File, bytes: ByteArray) {
+    private fun writeAtomic(target: File, bytes: ByteArray) = replace(target) { it.write(bytes) }
+
+    /** Writes next to [target] and takes its place only once complete, so a failure leaves the old file. */
+    internal fun replace(target: File, write: (FileOutputStream) -> Unit) {
         val tmp = File(target.parentFile, target.name + ".tmp")
-        tmp.writeBytes(bytes)
+        try {
+            FileOutputStream(tmp).use(write)
+        } catch (e: IOException) {
+            tmp.delete()
+            throw e
+        }
         if (!tmp.renameTo(target)) {
             tmp.copyTo(target, overwrite = true)
             tmp.delete()

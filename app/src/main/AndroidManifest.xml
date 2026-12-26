@@ -45,6 +45,14 @@
             android:theme="@style/Theme.NoteShot.Transparent" />
 
         <activity
+            android:name=".capture.QuickNoteActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.NoteShot.Transparent"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".capture.ImportActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
             android:excludeFromRecents="true"
@@ -67,7 +75,7 @@
             android:name=".editor.EditorActivity"
             android:exported="false"
             android:taskAffinity=""
-            android:windowSoftInputMode="adjustPan" />
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".capture.CaptureService"

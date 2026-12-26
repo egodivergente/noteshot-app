@@ -49,6 +49,38 @@ class ExportPdfTest {
         }
     }
 
+    /** Many long notes never push the image off the page: it keeps more than half of it. */
+    @Test
+    fun manyLongNotesLeaveRoomForTheImage() {
+        val dir = File(context.cacheDir, "pdf-test-notes").apply { deleteRecursively(); mkdirs() }
+        try {
+            val file = File(dir, "0.png")
+            val bitmap = Bitmap.createBitmap(1344, 2992, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val long = "Pulsa aquí y espera a que cargue la lista completa antes de seguir con el paso siguiente. ".repeat(3)
+            val marks = (1..40).map { Mark(it, MarkKind.Number, 100, 100, PxBox(80, 80, 120, 120), note = long) }
+            val item = ExportItem(file, 0L, "Un pie", CaptureMarks(1344, 2992, marks))
+            val pdf = File(dir, "out.pdf")
+            FileOutputStream(pdf).use { ExportPdf.write(it, "Prueba", listOf(item)) }
+
+            PdfRenderer(ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY)).use { renderer ->
+                assertEquals(1, renderer.pageCount)
+                renderer.openPage(0).use { page ->
+                    val render = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                    render.eraseColor(Color.WHITE)
+                    page.render(render, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    // The image fills the lower part of the page, from well above its middle.
+                    val px = render.getPixel(page.width / 2, (page.height * 0.6f).toInt())
+                    assertTrue(Color.red(px) > 200 && Color.green(px) < 60 && Color.blue(px) < 60)
+                    // And the bottom margin stays clean: nothing was drawn past the page.
+                    assertEquals(Color.WHITE, render.getPixel(page.width / 2, page.height - 5))
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     /** A page without its image must fail the export: otherwise the captures could be deleted after it. */
     @Test
     fun anUnreadableImageFailsTheExport() {

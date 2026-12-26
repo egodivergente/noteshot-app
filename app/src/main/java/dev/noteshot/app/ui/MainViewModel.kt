@@ -8,12 +8,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.noteshot.app.NoteShotApp
+import dev.noteshot.app.editor.LayerRenderer
 import dev.noteshot.app.export.ExportFormat
 import dev.noteshot.app.export.ExportItem
 import dev.noteshot.app.export.ExportNaming
 import dev.noteshot.app.export.ExportPdf
 import dev.noteshot.app.export.ExportZip
 import dev.noteshot.app.export.ImageShare
+import dev.noteshot.app.export.MarkCrops
+import dev.noteshot.app.export.Marks
 import dev.noteshot.app.model.CaptureData
 import dev.noteshot.app.model.ProjectData
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +97,8 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
         }
     }
 
-    fun createProject(name: String) = io { repo.createProject(name.trim()) }
+    /** A project made by hand is the one its author is about to use, so the next captures go there. */
+    fun createProject(name: String) = io { repo.setActive(repo.createProject(name.trim()).id) }
 
     fun renameProject(id: String, name: String) = io { repo.renameProject(id, name.trim()) }
 
@@ -110,7 +114,10 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
 
     fun deleteCapture(projectId: String, captureId: String) = io { repo.deleteCapture(projectId, captureId) }
 
-    /** Captures written into the last shared export: the only ones the confirmation may delete. */
+    /**
+     * Captures written into the last shared export: the only ones the confirmation may delete. One
+     * with marks still unsaved in the editor is left out, because the export does not have them.
+     */
     var sharedCaptureIds by mutableStateOf<List<String>>(emptyList())
         private set
 
@@ -118,7 +125,7 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
     fun deleteSharedCaptures(projectId: String) {
         val ids = sharedCaptureIds
         sharedCaptureIds = emptyList()
-        io { ids.forEach { id -> runCatching { repo.deleteCapture(projectId, id) } } }
+        io { ids.filterNot { repo.hasDraft(projectId, it) }.forEach { id -> runCatching { repo.deleteCapture(projectId, id) } } }
     }
 
     fun imageFile(projectId: String, captureId: String): File = repo.imageFile(projectId, captureId)
@@ -126,19 +133,31 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
     fun exportName(project: ProjectData): String =
         ExportNaming.fileName(project.name, System.currentTimeMillis(), exportFormat)
 
+    /** Each capture with its marks as data: the notes of its numbers and where every mark is. */
     private fun items(projectId: String, captures: List<CaptureData>) =
-        captures.map { ExportItem(repo.imageFile(projectId, it.id), it.createdAt, it.caption) }
+        captures.map {
+            val file = repo.imageFile(projectId, it.id)
+            ExportItem(
+                file,
+                it.createdAt,
+                it.caption,
+                // Only the flattened image has the marks drawn on it; the base would get cuts
+                // and positions of marks that are not there, hidden areas included.
+                if (file.name.endsWith(".base.png")) null else Marks.of(it.layers, it.width, it.height, LayerRenderer::textBounds),
+            )
+        }
 
     private fun write(out: OutputStream, format: ExportFormat, project: ProjectData, captures: List<CaptureData>) {
         when (format) {
-            ExportFormat.Zip -> ExportZip.write(out, items(project.id, captures))
+            ExportFormat.Zip -> ExportZip.write(out, items(project.id, captures), crops = MarkCrops::pngs)
             ExportFormat.Pdf -> ExportPdf.write(out, project.name, items(project.id, captures))
         }
     }
 
     /**
      * Copies the captures as 001.png, 002.png… into the export cache, in creation order, and returns
-     * them with the text to share (header + one line per capture that has a note). Like [buildExport],
+     * them with the text to share (header + one line per capture that has a note, then the notes of
+     * its numbers). The enlarged cuts stay in the ZIP: a chat takes few files. Like [buildExport],
      * it sets exportedAt and remembers what was shared, so the delete-after-sharing question still works.
      * Null when there is nothing to share or a copy fails.
      */
@@ -156,8 +175,10 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
                 File(dir, ExportNaming.imageName(i + 1)).also { repo.imageFile(projectId, capture.id).copyTo(it, overwrite = true) }
             }
             runCatching { repo.markExported(projectId, System.currentTimeMillis()) }
-            withContext(Dispatchers.Main) { sharedCaptureIds = captures.map { it.id } }
-            ImageShare(files, ExportNaming.shareText(header(captures.size), captures.map { it.caption }))
+            val complete = captures.map { it.id }.filterNot { repo.hasDraft(projectId, it) }
+            withContext(Dispatchers.Main) { sharedCaptureIds = complete }
+            val numberNotes = captures.map { Marks.of(it.layers, it.width, it.height).numberNotes }
+            ImageShare(files, ExportNaming.shareText(header(captures.size), captures.map { it.caption }, numberNotes))
         }.onFailure { dir.listFiles()?.forEach { it.delete() } } // no partial copies left in the cache
             .getOrNull()
     }
@@ -178,15 +199,17 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
                 .onFailure { file.delete() } // no partial file left in the cache
                 .getOrThrow()
             runCatching { repo.markExported(projectId, now) }
-            withContext(Dispatchers.Main) { sharedCaptureIds = captures.map { it.id } }
+            val complete = captures.map { it.id }.filterNot { repo.hasDraft(projectId, it) }
+            withContext(Dispatchers.Main) { sharedCaptureIds = complete }
             file
         }.getOrNull()
     }
 
     /**
      * Writes the export to a document chosen by the user. Here the app does know the file was written,
-     * so with [deleteAfter] exactly the exported captures are removed without asking again.
-     * Returns the number of captures written, or null on failure (nothing is deleted then).
+     * so with [deleteAfter] exactly the exported captures are removed without asking again, except
+     * those with marks still unsaved in the editor. Returns the number of captures removed, or null
+     * on failure (nothing is deleted then).
      */
     suspend fun saveExportTo(projectId: String, uri: Uri, deleteAfter: Boolean): Int? = withContext(Dispatchers.IO) {
         // Phase 1: write. Only a failure here may remove the document (a truncated file must not
@@ -205,8 +228,9 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
         }
         // Phase 2: the file is complete and is never touched again, whatever fails from here on.
         runCatching { repo.markExported(projectId, System.currentTimeMillis()) }
-        if (deleteAfter) written.forEach { runCatching { repo.deleteCapture(projectId, it.id) } }
+        val removable = if (deleteAfter) written.filterNot { repo.hasDraft(projectId, it.id) } else emptyList()
+        removable.forEach { runCatching { repo.deleteCapture(projectId, it.id) } }
         refresh()
-        written.size
+        removable.size
     }
 }

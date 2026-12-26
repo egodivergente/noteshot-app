@@ -17,7 +17,14 @@ import java.util.concurrent.ConcurrentHashMap
 object CaptureBridge {
     sealed interface Result {
         data class Done(val projectId: String, val captureId: String) : Result
-        data class SilentSaved(val projectName: String) : Result
+
+        /** A quick capture is on disk. With [askNote] the note box takes the place of the toast. */
+        data class SilentSaved(
+            val projectName: String,
+            val projectId: String,
+            val captureId: String,
+            val askNote: Boolean,
+        ) : Result
         data object SessionReady : Result
         data object Failed : Result
     }

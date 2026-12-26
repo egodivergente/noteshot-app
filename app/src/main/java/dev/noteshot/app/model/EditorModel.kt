@@ -42,6 +42,12 @@ class EditorModel(initial: List<Layer> = emptyList(), saved: List<Layer> = initi
         layers = replaced(layer)
     }
 
+    /** Removes the layer without creating an undo step; finish with [commitPreview] or [cancelPreview]. */
+    fun previewRemove(id: Long) {
+        if (previewBase == null) previewBase = layers
+        layers = layers.filterNot { it.id == id }
+    }
+
     fun commitPreview() {
         val base = previewBase ?: return
         previewBase = null
@@ -72,9 +78,10 @@ class EditorModel(initial: List<Layer> = emptyList(), saved: List<Layer> = initi
         return true
     }
 
-    fun markSaved() {
+    /** [saved] is what was written, which is not [layers] if something changed while writing it. */
+    fun markSaved(saved: List<Layer> = layers) {
         commitPreview()
-        savedLayers = layers
+        savedLayers = saved
     }
 
     /** Number shown by the marker with [id], or null if there is no such marker. */

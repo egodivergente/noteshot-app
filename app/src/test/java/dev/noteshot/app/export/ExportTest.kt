@@ -1,7 +1,10 @@
 package dev.noteshot.app.export
 
 import org.junit.Assert.assertArrayEquals
+import dev.noteshot.app.model.MarkerLayer
+import dev.noteshot.app.model.RectLayer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -113,6 +116,122 @@ class ExportTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    private fun unzip(bytes: ByteArray): Pair<List<String>, Map<String, ByteArray>> {
+        val names = ArrayList<String>()
+        val contents = HashMap<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                names.add(e.name)
+                contents[e.name] = zip.readBytes()
+            }
+        }
+        return names to contents
+    }
+
+    /** Capture 1 with a number that has a note and a frame; capture 2 with nothing drawn on it. */
+    private fun itemsWithMarks(dir: File): List<ExportItem> {
+        val layers = listOf(
+            MarkerLayer(1, 300f, 400f, 42f, "más a la izquierda"),
+            RectLayer(2, 600f, 1000f, 900f, 1300f, 0xFFE53935.toInt(), 9f),
+        )
+        return listOf(
+            ExportItem(File(dir, "a").apply { writeBytes(byteArrayOf(1)) }, t0, "botón desalineado", Marks.of(layers, 1080, 2400)),
+            ExportItem(File(dir, "b").apply { writeBytes(byteArrayOf(2)) }, t0 + 1000L, "", Marks.of(emptyList(), 1080, 2400)),
+        )
+    }
+
+    @Test
+    fun zipCarriesTheMarksAndTheCutsThatCouldBeMade() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val asked = ArrayList<List<PxBox>>()
+            val out = ByteArrayOutputStream()
+            ExportZip.write(out, itemsWithMarks(dir), utc) { _, boxes ->
+                asked.add(boxes)
+                boxes.mapIndexed { i, _ -> if (i == 0) byteArrayOf(7, 7) else null } // the second cut fails
+            }
+            val (names, contents) = unzip(out.toByteArray())
+            assertEquals(listOf("001.png", "001-marca1.png", "002.png", "index.txt", "marcas.json", "LEEME-PARA-IA.md"), names)
+            assertArrayEquals(byteArrayOf(7, 7), contents["001-marca1.png"])
+            // Cuts are asked for once, only for the capture that has marks, in the order of the marks.
+            assertEquals(listOf(listOf(PxBox(0, 100, 600, 700), PxBox(552, 952, 948, 1348))), asked)
+            val marks = String(contents.getValue("marcas.json"), Charsets.UTF_8)
+            assertTrue(marks.contains("\"note\": \"más a la izquierda\""))
+            assertTrue(marks.contains("001-marca1.png"))
+            assertFalse(marks.contains("001-marca2.png")) // a cut that is not in the ZIP is not announced
+            val readme = String(contents.getValue("LEEME-PARA-IA.md"), Charsets.UTF_8)
+            assertTrue(readme.contains("marcas.json"))
+            assertTrue(readme.contains("001-marca2.png"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun zipWithoutCutsStillListsTheMarks() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val expected = listOf("001.png", "002.png", "index.txt", "marcas.json", "LEEME-PARA-IA.md")
+            val plain = ByteArrayOutputStream()
+            ExportZip.write(plain, itemsWithMarks(dir), utc)
+            val (names, contents) = unzip(plain.toByteArray())
+            assertEquals(expected, names)
+            assertFalse(String(contents.getValue("marcas.json"), Charsets.UTF_8).contains("crop"))
+            val readme = String(contents.getValue("LEEME-PARA-IA.md"), Charsets.UTF_8)
+            assertTrue(readme.contains("marcas.json"))
+            assertFalse(readme.contains("-marca"))
+
+            // Cutting can fail as a whole (an image that cannot be read): the export is still complete.
+            val broken = ByteArrayOutputStream()
+            ExportZip.write(broken, itemsWithMarks(dir), utc) { _, _ -> error("unreadable") }
+            assertEquals(expected, unzip(broken.toByteArray()).first)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun readmeOnlyDescribesWhatTheZipCarries() {
+        val plain = ExportNaming.aiReadme(2)
+        assertFalse(plain.contains("marcas.json"))
+        val withMarks = ExportNaming.aiReadme(2, marks = true)
+        assertTrue(withMarks.contains("marcas.json"))
+        assertFalse(withMarks.contains("-marca"))
+        val withCuts = ExportNaming.aiReadme(2, marks = true, crops = true)
+        assertTrue(withCuts.contains("001-marca2.png"))
+        // Both languages say the same.
+        assertEquals(2, Regex("marcas\\.json lista|marcas\\.json lists").findAll(withCuts).count())
+    }
+
+    @Test
+    fun cutNamesSortNextToTheirCapture() {
+        assertEquals("003-marca2.png", ExportNaming.markCropName(3, 2))
+        assertEquals("012-marca10.png", ExportNaming.markCropName(12, 10))
+        assertTrue(listOf("003.png", "004.png", "003-marca2.png").sorted().indexOf("003-marca2.png") < 2)
+    }
+
+    @Test
+    fun circledNumbersLookLikeTheOnesOnTheImage() {
+        assertEquals("①", ExportNaming.circled(1))
+        assertEquals("⑳", ExportNaming.circled(20))
+        assertEquals("(21)", ExportNaming.circled(21))
+        assertEquals("(0)", ExportNaming.circled(0))
+    }
+
+    @Test
+    fun shareTextAddsTheNotesOfTheNumbers() {
+        val text = ExportNaming.shareText(
+            "3 capturas.",
+            listOf("botón desalineado", "", ""),
+            listOf(listOf(1 to "más a la izquierda", 3 to "sobra"), listOf(2 to "falta el icono"), emptyList()),
+        )
+        assertEquals(
+            "3 capturas.\n\n1. botón desalineado\n   ① más a la izquierda\n   ③ sobra\n2.\n   ② falta el icono",
+            text,
+        )
     }
 
     @Test

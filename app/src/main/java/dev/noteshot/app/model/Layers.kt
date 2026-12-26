@@ -22,7 +22,10 @@ data class StrokeLayer(
     val width: Float,
 ) : Layer
 
-/** Text box; (x, y) is the top-left corner. [size] is the font size in image pixels. */
+/**
+ * Text box; (x, y) is the top-left corner. [size] is the font size in image pixels and [wrap] the
+ * width at which lines break (0 in texts written before 1.1.3, which only break at line feeds).
+ */
 @Serializable
 @SerialName("text")
 data class TextLayer(
@@ -32,9 +35,13 @@ data class TextLayer(
     val y: Float,
     val color: Int,
     val size: Float,
+    val wrap: Float = 0f,
 ) : Layer
 
-/** Red numbered marker. The number is not stored: it is derived from the layer order. */
+/**
+ * Red numbered marker. The number is not stored: it is derived from the layer order. [note] is what
+ * the person wrote about that number; it is never drawn on the image, it travels with the export.
+ */
 @Serializable
 @SerialName("marker")
 data class MarkerLayer(
@@ -42,6 +49,7 @@ data class MarkerLayer(
     val x: Float,
     val y: Float,
     val radius: Float,
+    val note: String = "",
 ) : Layer
 
 /** Solid-color polygon that covers the hole left by a moved or cut selection. */

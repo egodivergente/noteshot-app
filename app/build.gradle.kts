@@ -19,8 +19,8 @@ android {
         applicationId = "com.egodivergente.noteshot"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.1.2"
+        versionCode = 8
+        versionName = "1.2.0"
         resValue("bool", "show_promo", (!forPlay).toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

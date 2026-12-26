@@ -48,6 +48,11 @@
     <string name="edge_cross_quick_save">Captura rápida</string>
     <string name="edge_cross_open_editor">Abrir editor</string>
     <string name="edge_cross_cancel">Cancelar</string>
+    <string name="quick_note_label">Pedir una nota tras la captura rápida</string>
+    <string name="quick_note_helper">Aparece un campo para escribir qué hay que hacer. Si no escribes nada, la captura se guarda igual.</string>
+    <string name="quick_note_saved">Guardada en «%1$s» y copiada</string>
+    <string name="quick_note_skip">Omitir</string>
+    <string name="quick_note_save">Guardar nota</string>
     <string name="edge_side_label">Borde de pantalla</string>
     <string name="edge_side_left">Izquierdo</string>
     <string name="edge_side_right">Derecho</string>
@@ -80,9 +85,19 @@
     <string name="tool_rect">Marco</string>
     <string name="tool_blur">Ocultar</string>
     <string name="tool_crop">Recortar</string>
+    <string name="tool_erase">Borrar</string>
+    <string name="erase_hint">Toca o repasa con el dedo lo que quieras borrar</string>
+    <string name="number_hint">Toca para numerar. Toca un número para escribir su nota.</string>
+    <string name="number_note_hint">Qué hay que hacer en el %1$d</string>
+    <string name="number_note">Nota del número %1$d</string>
+    <string name="number_delete">Borrar número</string>
+    <string name="text_size">Tamaño del texto</string>
+    <string name="text_delete">Borrar texto</string>
+    <string name="text_done">Listo</string>
     <string name="zoom_reset">Ajustar</string>
     <string name="crop_clear">Quitar recorte</string>
     <string name="import_failed">No se pudo abrir la imagen.</string>
+    <string name="import_partial">Añadidas %1$d de %2$d imágenes.</string>
 
     <string name="select_lasso">Lazo</string>
     <string name="select_rect">Rectángulo</string>
@@ -101,7 +116,7 @@
         <item quantity="other">%d capturas</item>
     </plurals>
     <string name="project_active">Activo</string>
-    <string name="project_updated">Última actualización: %s</string>
+    <string name="project_updated">Actualizado: %s</string>
     <string name="project_exported">Exportado: %s</string>
     <string name="project_new">Nuevo proyecto</string>
     <string name="project_new_title">Nuevo proyecto</string>
@@ -176,6 +191,14 @@
     <string name="how_to_other_body">Usa el mosaico «Capturar» de Ajustes rápidos, o haz tu captura normal y elige Compartir → NoteShot.</string>
     <string name="how_to_export_title">4. Anota y envía</string>
     <string name="how_to_export_body">Marca lo importante, añade un pie de texto y exporta en ZIP o PDF.</string>
+    <string name="how_to_data_title">5. Todo se queda en tu móvil</string>
+    <string name="how_to_data_body">Al guardar, la captura también se copia al portapapeles. Al exportar, el proyecto se vacía, salvo que desmarques la opción.</string>
+    <string name="privacy_link">Política de privacidad</string>
+    <string name="privacy_url">https://egodivergente.com/noteshot/privacidad/</string>
+    <string name="screen_notice_title">Qué ve NoteShot</string>
+    <string name="screen_notice_once">Para capturar, NoteShot ve toda tu pantalla, también otras apps y lo que muestren de ti.\n\nSolo captura cuando tú lo pides, y el acceso termina con cada captura. La imagen se guarda en este móvil y se copia al portapapeles. No se envía a ningún sitio si no la compartes.</string>
+    <string name="screen_notice_session">Para capturar, NoteShot ve toda tu pantalla, también otras apps y lo que muestren de ti.\n\nSolo captura cuando tú lo pides. El acceso sigue activo entre capturas hasta que pulses Detener. La imagen se guarda en este móvil y se copia al portapapeles. No se envía a ningún sitio si no la compartes.</string>
+    <string name="screen_notice_continue">Continuar</string>
     <string name="how_to_promo">¿Una app entera por capturar? Prueba APK Explorer →</string>
     <string name="how_to_enable">Activar tirador</string>
     <string name="how_to_ok">Entendido</string>

@@ -1,0 +1,25 @@
+Take several screenshots in a row, mark them up and export them in order as a ZIP or a PDF.
+
+NoteShot was born for reviewing app design on a phone: capture the screens, point at what is wrong and share the result with a person or the AI assistant of your choice. It works for anything that needs several screenshots in order.
+
+What it is for
+• Development and design: review an interface and hand the issues to a teammate, a ticket or an agent.
+• Support: report a problem with the exact steps.
+• Guides and tutorials: show someone how to do something.
+• Records: keep the screens of a procedure in order.
+
+How it works
+1. Capture with the optional edge handle, the Quick Settings tile or by sharing images.
+2. Mark up with an arrow, box, number, text, pen or a mosaic that hides data. Every number can carry its own note.
+3. Export a ZIP with numbered screenshots and your notes, or a PDF guide.
+4. Start fresh: exporting empties the project so nothing piles up. To keep your captures, clear the checkbox.
+
+Ready for your AI assistant
+• An assistant that works with files: the ZIP. It carries your marks as data, enlarged crops of what they point at and a note explaining what it is looking at.
+• A chat on your phone: "Share images with notes" sends them in order, with your notes as the message.
+• Many captures: the PDF guide, in a single file.
+
+Privacy
+NoteShot is open source and works without an account, ads, analytics or Internet permission. NoteShot does not send your images to any AI: you choose where to save them or which app to share them with.
+
+Android asks for permission before the screen is captured. You can keep a session open between captures and tap Stop when you finish. The edge handle asks for permission to display over other apps. Saving in the editor or using quick capture also copies the image to the clipboard.

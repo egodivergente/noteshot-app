@@ -28,8 +28,12 @@ class ImportActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState != null) return // the import is already running
-        val uris = readUris(intent).filter { it.scheme == "content" }.take(MAX_IMAGES)
+        if (savedInstanceState != null) {
+            finish() // the import is already running; staying would leave an invisible screen on top
+            return
+        }
+        val shared = readUris(intent)
+        val uris = shared.filter { it.scheme == "content" }.take(MAX_IMAGES)
         val app = application as NoteShotApp
         lifecycleScope.launch {
             val imported = withContext(Dispatchers.IO) {
@@ -40,15 +44,22 @@ class ImportActivity : ComponentActivity() {
                         val bitmap = decode(uri) ?: return@mapIndexedNotNull null
                         // +i keeps the order in which the images were shared.
                         val data = CaptureData(UUID.randomUUID().toString(), project.id, start + i, bitmap.width, bitmap.height)
-                        app.repo.writeBase(project.id, data.id, bitmap)
-                        app.repo.saveCapture(data)
+                        val stored = runCatching {
+                            app.repo.writeBase(project.id, data.id, bitmap)
+                            app.repo.saveCapture(data)
+                        }.isSuccess
                         bitmap.recycle()
-                        data.id
+                        if (!stored) app.repo.deleteCapture(project.id, data.id)
+                        data.id.takeIf { stored }
                     }
                     project.id to ids
                 }.getOrNull()
             }
             val ids = imported?.second.orEmpty()
+            if (ids.isNotEmpty() && ids.size < shared.size) {
+                val text = getString(R.string.import_partial, ids.size, shared.size)
+                Toast.makeText(this@ImportActivity, text, Toast.LENGTH_LONG).show()
+            }
             when {
                 imported == null || ids.isEmpty() ->
                     Toast.makeText(this@ImportActivity, R.string.import_failed, Toast.LENGTH_SHORT).show()

@@ -5,11 +5,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
-import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.util.LruCache
 import dev.noteshot.app.model.ArrowLayer
 import dev.noteshot.app.model.BlurLayer
+import dev.noteshot.app.model.Box
 import dev.noteshot.app.model.CropLayer
 import dev.noteshot.app.model.EditorModel
 import dev.noteshot.app.model.RectLayer
@@ -21,6 +23,7 @@ import dev.noteshot.app.model.Pt
 import dev.noteshot.app.model.StrokeLayer
 import dev.noteshot.app.model.TextLayer
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -180,28 +183,32 @@ object LayerRenderer {
         canvas.drawPath(path, paint)
     }
 
-    private fun textPaint(layer: TextLayer) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = layer.color
-        textSize = layer.size
-        typeface = Typeface.DEFAULT
+    /** Same line breaking as the inline editor (see TextOverlay), so the text does not move when it is confirmed. */
+    private fun textLayout(layer: TextLayer): StaticLayout {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = layer.color
+            textSize = layer.size
+            typeface = Typeface.DEFAULT
+        }
+        val width = if (layer.wrap > 0f) layer.wrap else StaticLayout.getDesiredWidth(layer.text, paint) + 1f
+        return StaticLayout.Builder.obtain(layer.text, 0, layer.text.length, paint, ceil(width).toInt().coerceAtLeast(1))
+            .setIncludePad(false)
+            .setUseLineSpacingFromFallbacks(true)
+            .build()
     }
 
     fun drawText(canvas: Canvas, layer: TextLayer) {
-        val paint = textPaint(layer)
-        val fm = paint.fontMetrics
-        val lineHeight = fm.descent - fm.ascent
-        layer.text.split('\n').forEachIndexed { i, line ->
-            canvas.drawText(line, layer.x, layer.y - fm.ascent + i * lineHeight, paint)
-        }
+        canvas.save()
+        canvas.translate(layer.x, layer.y)
+        textLayout(layer).draw(canvas)
+        canvas.restore()
     }
 
     /** Bounding box of a text layer in image space. */
-    fun textBounds(layer: TextLayer): RectF {
-        val paint = textPaint(layer)
-        val fm = paint.fontMetrics
-        val lines = layer.text.split('\n')
-        val width = lines.maxOf { paint.measureText(it) }
-        return RectF(layer.x, layer.y, layer.x + max(width, layer.size), layer.y + (fm.descent - fm.ascent) * lines.size)
+    fun textBounds(layer: TextLayer): Box {
+        val layout = textLayout(layer)
+        val width = (0 until layout.lineCount).maxOf { layout.getLineWidth(it) }
+        return Box(layer.x, layer.y, layer.x + max(width, layer.size), layer.y + layout.height)
     }
 
     private fun drawMarker(canvas: Canvas, marker: MarkerLayer, number: Int) {

@@ -23,6 +23,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Display
 import android.view.WindowManager
 import android.widget.Toast
@@ -205,97 +206,90 @@ class CaptureService : Service() {
             vdDpi = dpi
         }
 
-        val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
-        activeReader = reader
+        // Every look at the screen uses a surface of its own: the system composes a whole new frame
+        // for it, while a surface kept in place can stay on a stale one (see ScreenSettle).
+        val settle = ScreenSettle(SETTLE_MAX_MS)
+        val startedAt = SystemClock.uptimeMillis()
+        var reader: ImageReader? = null
+        var latest: Image? = null // last look, kept in case the next one never arrives
+        var looks = 0
         var done = false
 
+        lateinit var lookRunnable: Runnable
         lateinit var nudgeRunnable: Runnable
         lateinit var timeoutRunnable: Runnable
-        lateinit var settleRunnable: Runnable
-
-        // El espejo del sistema solo emite fotogramas cuando la pantalla cambia: mientras se cierra
-        // la bandeja de notificaciones o se desvanece un panel llegan sin parar, y cuando todo queda
-        // quieto dejan de llegar. Se retiene el último y se entrega al asentarse la pantalla.
-        val settle = FrameSettleClock(QUIET_MS, MAX_SETTLE_MS)
-        var held: Image? = null
 
         fun cleanupFrame() {
+            handler.removeCallbacks(lookRunnable)
             handler.removeCallbacks(nudgeRunnable)
             handler.removeCallbacks(timeoutRunnable)
-            handler.removeCallbacks(settleRunnable)
-            runCatching { held?.close() }
-            held = null
             runCatching { vd.setSurface(null) }
-            runCatching { reader.close() }
+            runCatching { latest?.close() }
+            latest = null
+            runCatching { reader?.close() }
             if (activeReader === reader) activeReader = null
+            reader = null
             capturingFrame = false
         }
 
-        fun finishWithHeldFrame() {
-            if (done) return
-            val image = held ?: return
+        fun finish(bitmap: Bitmap?) {
             done = true
-            val bitmap = try {
-                imageToBitmap(image, w, h)
-            } finally {
-                image.close()
-                held = null
-            }
             cleanupFrame()
-            deliver(bitmap, silentSave, forOverlay)
+            if (bitmap != null) deliver(bitmap, silentSave, forOverlay) else publishResult(CaptureBridge.Result.Failed, forOverlay)
             if (closeAfter) {
                 releaseProjection()
                 finishService()
             }
         }
 
-        settleRunnable = Runnable { finishWithHeldFrame() }
-        nudgeRunnable = Runnable {
-            if (!done) {
-                runCatching { vd.resize(w, h, dpi) }
+        fun latestBitmap(): Bitmap? = latest?.let { image -> runCatching { imageToBitmap(image, w, h) }.getOrNull() }
+
+        fun onLook(source: ImageReader) {
+            if (done || source !== reader || latest != null) return
+            val image = runCatching { source.acquireLatestImage() }.getOrNull() ?: return
+            handler.removeCallbacks(nudgeRunnable)
+            latest = image
+            looks++
+            val now = SystemClock.uptimeMillis()
+            if (settle.accepts(now, sample(image, w, h))) {
+                Log.d(TAG, "capture taken after $looks looks, ${now - startedAt} ms")
+                finish(latestBitmap())
+            } else {
+                handler.postDelayed(lookRunnable, LOOK_EVERY_MS)
             }
         }
-        timeoutRunnable = Runnable {
+
+        lookRunnable = Runnable {
             if (done) return@Runnable
-            if (held != null) {
-                finishWithHeldFrame()
+            val before = reader
+            val beforeImage = latest
+            val next = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+            try {
+                vd.setSurface(next.surface)
+            } catch (_: RuntimeException) {
+                next.close()
+                done = true
+                cleanupFrame()
+                fail(forOverlay)
                 return@Runnable
             }
-            done = true
-            cleanupFrame()
-            publishResult(CaptureBridge.Result.Failed, forOverlay)
-            if (closeAfter) {
-                releaseProjection()
-                finishService()
-            }
+            runCatching { beforeImage?.close() }
+            runCatching { before?.close() }
+            latest = null
+            reader = next
+            activeReader = next
+            next.setOnImageAvailableListener({ onLook(it) }, handler)
+            handler.postDelayed(nudgeRunnable, STATIC_NUDGE_MS)
+        }
+        nudgeRunnable = Runnable {
+            if (!done && latest == null) runCatching { vd.resize(w, h, dpi) }
+        }
+        timeoutRunnable = Runnable {
+            if (!done) finish(latestBitmap())
         }
 
-        reader.setOnImageAvailableListener({ r ->
-            if (done) return@setOnImageAvailableListener
-            val image = try {
-                r.acquireLatestImage()
-            } catch (_: IllegalStateException) {
-                null
-            } ?: return@setOnImageAvailableListener
-            runCatching { held?.close() }
-            held = image
-            val now = SystemClock.uptimeMillis()
-            settle.onFrame(now)
-            handler.removeCallbacks(settleRunnable)
-            handler.postDelayed(settleRunnable, settle.delayUntilDeliver(now))
-        }, handler)
-
-        try {
-            vd.setSurface(reader.surface)
-        } catch (_: RuntimeException) {
-            done = true
-            cleanupFrame()
-            fail(forOverlay)
-            return
-        }
-
-        handler.postDelayed(nudgeRunnable, STATIC_NUDGE_MS)
         handler.postDelayed(timeoutRunnable, FRAME_TIMEOUT_MS)
+        lookRunnable.run()
     }
 
     @Suppress("DEPRECATION")
@@ -315,6 +309,16 @@ class CaptureService : Service() {
     private fun readConsentIntent(intent: Intent): Intent? =
         if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
         else intent.getParcelableExtra(EXTRA_DATA)
+
+    /** Grid of pixels spread over the frame, enough to tell whether the screen is still changing. */
+    private fun sample(image: Image, width: Int, height: Int): IntArray {
+        val plane = image.planes[0]
+        return IntArray(ScreenSettle.COLUMNS * ScreenSettle.ROWS) { i ->
+            val x = (i % ScreenSettle.COLUMNS * 2 + 1) * width / (ScreenSettle.COLUMNS * 2)
+            val y = (i / ScreenSettle.COLUMNS * 2 + 1) * height / (ScreenSettle.ROWS * 2)
+            plane.buffer.getInt(y * plane.rowStride + x * plane.pixelStride)
+        }
+    }
 
     private fun imageToBitmap(image: Image, width: Int, height: Int): Bitmap {
         val plane = image.planes[0]
@@ -348,12 +352,14 @@ class CaptureService : Service() {
         }
 
         if (silentSave) {
+            val askNote = app.prefs.current.quickNote
             CaptureBridge.writeJobs[data.id] = app.appScope.launch {
                 val saved = runCatching {
                     app.repo.writeBase(data.projectId, data.id, bitmap)
                     app.repo.saveFlattened(data.projectId, data.id, bitmap)
                     app.repo.saveCapture(data)
                 }.isSuccess
+                if (!saved) app.repo.deleteCapture(data.projectId, data.id) // no half-written capture
                 bitmap.recycle()
                 withContext(Dispatchers.Main) {
                     if (saved) {
@@ -363,12 +369,17 @@ class CaptureService : Service() {
                             app.getSystemService(ClipboardManager::class.java)
                                 .setPrimaryClip(ClipData.newUri(app.contentResolver, "NoteShot", uri))
                         }
-                        Toast.makeText(
-                            app,
-                            app.getString(R.string.capture_quick_saved, project.name),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                        publishResult(CaptureBridge.Result.SilentSaved(project.name), forOverlay)
+                        if (!askNote) {
+                            Toast.makeText(
+                                app,
+                                app.getString(R.string.capture_quick_saved, project.name),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        publishResult(
+                            CaptureBridge.Result.SilentSaved(project.name, project.id, data.id, askNote),
+                            forOverlay,
+                        )
                     } else {
                         Toast.makeText(app, R.string.capture_failed, Toast.LENGTH_SHORT).show()
                         publishResult(CaptureBridge.Result.Failed, forOverlay)
@@ -506,8 +517,9 @@ class CaptureService : Service() {
         private const val SHADE_DELAY_MS = 300L
         private const val STATIC_NUDGE_MS = 350L
         private const val FRAME_TIMEOUT_MS = 3000L
-        private const val QUIET_MS = 220L
-        private const val MAX_SETTLE_MS = 1500L
+        private const val LOOK_EVERY_MS = 120L
+        private const val SETTLE_MAX_MS = 1200L
+        private const val TAG = "NoteShot"
         private const val CHANNEL_ID = "capture"
         private const val NOTIFICATION_ID = 1
     }
