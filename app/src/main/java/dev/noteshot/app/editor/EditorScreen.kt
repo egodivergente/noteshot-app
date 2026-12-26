@@ -569,7 +569,7 @@ private fun ToolBar(vm: EditorViewModel, haptics: Boolean) {
         Triple(Tool.Crop, R.drawable.ic_crop, R.string.tool_crop),
         Triple(Tool.Select, R.drawable.ic_lasso_select, R.string.tool_select),
     )
-    Surface(tonalElevation = 3.dp) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 2.dp, vertical = 6.dp),
         ) {

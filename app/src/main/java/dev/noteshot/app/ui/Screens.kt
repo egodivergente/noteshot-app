@@ -15,6 +15,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.text.format.DateUtils
 import android.util.LruCache
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -75,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -83,6 +85,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import dev.noteshot.app.NoteShotApp
@@ -95,8 +98,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.DateFormat
-import java.util.Date
 
 private object ThumbCache {
     val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
@@ -105,25 +106,33 @@ private object ThumbCache {
 }
 
 @Composable
-private fun Thumb(projectId: String, captureId: String, modifier: Modifier = Modifier, maxSide: Int = 360) {
+private fun Thumb(projectId: String, captureId: String, version: Any?, modifier: Modifier = Modifier) {
     val repo = (LocalContext.current.applicationContext as NoteShotApp).repo
-    val bitmap by produceState<Bitmap?>(null, projectId, captureId) {
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    // [version] changes when the capture is edited, so the grid never keeps the previous picture.
+    val bitmap by produceState<Bitmap?>(null, projectId, captureId, version, size) {
+        if (size == IntSize.Zero) return@produceState
         value = withContext(Dispatchers.IO) {
             val file = repo.imageFile(projectId, captureId)
-            val key = "${file.path}:${file.lastModified()}:$maxSide"
+            val key = "${file.path}:${file.lastModified()}:${size.width}x${size.height}"
             ThumbCache.cache.get(key)
-                ?: repo.loadThumbnail(projectId, captureId, maxSide)?.also { ThumbCache.cache.put(key, it) }
+                ?: repo.loadThumbnail(projectId, captureId, size.width, size.height)?.also { ThumbCache.cache.put(key, it) }
         }
     }
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant).onSizeChanged { size = it }) {
         bitmap?.let {
             Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
     }
 }
 
-private fun formatDate(ms: Long): String =
-    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ms))
+/** Today, the time; any other day, the date. Both fit in half a phone's width. */
+private fun formatDate(context: Context, ms: Long): String =
+    DateUtils.formatDateTime(
+        context,
+        ms,
+        if (DateUtils.isToday(ms)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH,
+    )
 
 @Composable
 private fun SessionBanner(onStop: () -> Unit) {
@@ -394,10 +403,11 @@ private fun ProjectCard(
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     Card(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Box {
             if (row.coverCaptureId != null) {
-                Thumb(row.project.id, row.coverCaptureId, Modifier.fillMaxWidth().aspectRatio(1f))
+                Thumb(row.project.id, row.coverCaptureId, row.lastUpdated, Modifier.fillMaxWidth().aspectRatio(1f))
             } else {
                 Box(Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceVariant))
             }
@@ -421,14 +431,14 @@ private fun ProjectCard(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    stringResource(R.string.project_updated, formatDate(row.lastUpdated)),
+                    stringResource(R.string.project_updated, formatDate(context, row.lastUpdated)),
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 row.project.exportedAt?.let { exported ->
                     Text(
-                        stringResource(R.string.project_exported, formatDate(exported)),
+                        stringResource(R.string.project_exported, formatDate(context, exported)),
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -537,7 +547,7 @@ fun ProjectScreen(
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 3.dp) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                 Button(
                     onClick = {
                         Haptics.confirm(view, haptics)
@@ -552,7 +562,11 @@ fun ProjectScreen(
             SessionBanner(onStopSession)
             if (vm.captures.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.project_empty_captures), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(R.string.project_empty_captures),
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             } else {
                 LazyVerticalGrid(
@@ -577,7 +591,7 @@ fun ProjectScreen(
                                     },
                                 ),
                         ) {
-                            Thumb(project.id, capture.id, Modifier.fillMaxSize())
+                            Thumb(project.id, capture.id, capture, Modifier.fillMaxSize())
                             if (capture.caption.isNotEmpty()) {
                                 Text(
                                     capture.caption,

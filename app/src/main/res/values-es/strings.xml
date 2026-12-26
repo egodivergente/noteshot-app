@@ -115,7 +115,7 @@
         <item quantity="other">%d capturas</item>
     </plurals>
     <string name="project_active">Activo</string>
-    <string name="project_updated">Última actualización: %s</string>
+    <string name="project_updated">Actualizado: %s</string>
     <string name="project_exported">Exportado: %s</string>
     <string name="project_new">Nuevo proyecto</string>
     <string name="project_new_title">Nuevo proyecto</string>

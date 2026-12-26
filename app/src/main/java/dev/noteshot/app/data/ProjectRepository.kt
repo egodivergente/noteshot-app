@@ -2,6 +2,9 @@ package dev.noteshot.app.data
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
 import dev.noteshot.app.model.CaptureData
 import dev.noteshot.app.model.CaptureOrder
 import dev.noteshot.app.model.Layer
@@ -119,14 +122,27 @@ class ProjectRepository(private val root: File) {
         return File(dir, "$captureId.png").takeIf { it.exists() } ?: File(dir, "$captureId.base.png")
     }
 
-    fun loadThumbnail(projectId: String, captureId: String, maxSide: Int): Bitmap? {
+    /**
+     * The centre of the capture at exactly [width] × [height] pixels. Decoding stops one power of two
+     * above that size and the rest is a filtered scale, so small text stays legible in the grid.
+     */
+    fun loadThumbnail(projectId: String, captureId: String, width: Int, height: Int): Bitmap? {
         val file = imageFile(projectId, captureId)
-        if (!file.exists()) return null
+        if (width <= 0 || height <= 0 || !file.exists()) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
-        return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        while (bounds.outWidth / (sample * 2) >= width && bounds.outHeight / (sample * 2) >= height) sample *= 2
+        val source = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val scale = maxOf(width / source.width.toFloat(), height / source.height.toFloat())
+        val matrix = Matrix().apply {
+            setScale(scale, scale)
+            postTranslate((width - source.width * scale) / 2f, (height - source.height * scale) / 2f)
+        }
+        val thumbnail = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(thumbnail).drawBitmap(source, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+        source.recycle()
+        return thumbnail
     }
 
     // ---- captures ----
