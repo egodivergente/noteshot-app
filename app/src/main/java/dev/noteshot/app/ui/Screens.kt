@@ -369,9 +369,15 @@ private fun HowToDialog(onDismiss: () -> Unit, onEnableHandle: () -> Unit) {
                     }
                 }
                 if (booleanResource(R.bool.show_promo)) {
-                    TextButton(onClick = { runCatching { uriHandler.openUri("https://github.com/egodivergente/apk-explorer") } }) {
-                        Text(stringResource(R.string.how_to_promo), style = MaterialTheme.typography.bodySmall)
-                    }
+                    Text(
+                        stringResource(R.string.how_to_promo),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { runCatching { uriHandler.openUri("https://github.com/egodivergente/apk-explorer") } }
+                            .padding(vertical = 16.dp),
+                    )
                 }
                 Text(
                     stringResource(R.string.privacy_link),
