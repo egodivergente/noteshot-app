@@ -440,26 +440,12 @@ private fun ProjectCard(
             }
         }
         Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Column(Modifier.weight(1f).padding(top = 8.dp)) {
                 Text(row.project.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     pluralStringResource(R.plurals.capture_count, row.captureCount, row.captureCount),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Text(
-                    stringResource(R.string.project_updated, formatDate(context, row.lastUpdated)),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                row.project.exportedAt?.let { exported ->
-                    Text(
-                        stringResource(R.string.project_exported, formatDate(context, exported)),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
             Box {
                 IconButton(onClick = { menu = true }) {
@@ -472,6 +458,23 @@ private fun ProjectCard(
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.project_delete)) }, onClick = { menu = false; onDelete() })
                 }
+            }
+        }
+        // Full width, below the menu: on a 360 dp phone the time does not fit beside it.
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
+            Text(
+                stringResource(R.string.project_updated, formatDate(context, row.lastUpdated)),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            row.project.exportedAt?.let { exported ->
+                Text(
+                    stringResource(R.string.project_exported, formatDate(context, exported)),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
