@@ -137,7 +137,8 @@ class ProjectRepository(private val root: File) {
         val scale = maxOf(width / source.width.toFloat(), height / source.height.toFloat())
         val matrix = Matrix().apply {
             setScale(scale, scale)
-            postTranslate((width - source.width * scale) / 2f, (height - source.height * scale) / 2f)
+            // Near the top, just past the status bar: that is where a screen says what it is.
+            postTranslate((width - source.width * scale) / 2f, (height - source.height * scale) * 0.08f)
         }
         val thumbnail = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         Canvas(thumbnail).drawBitmap(source, matrix, Paint(Paint.FILTER_BITMAP_FLAG))

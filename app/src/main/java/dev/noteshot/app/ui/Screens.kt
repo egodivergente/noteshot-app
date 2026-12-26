@@ -415,7 +415,17 @@ private fun ProjectCard(
             if (row.coverCaptureId != null) {
                 Thumb(row.project.id, row.coverCaptureId, row.lastUpdated, Modifier.fillMaxWidth().aspectRatio(1f))
             } else {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceVariant))
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_screenshot),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
             }
             if (row.active) {
                 Text(
