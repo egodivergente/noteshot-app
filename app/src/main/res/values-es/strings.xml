@@ -193,6 +193,7 @@
     <string name="how_to_data_title">5. Todo se queda en tu móvil</string>
     <string name="how_to_data_body">Al guardar, la captura también se copia al portapapeles. Al exportar, el proyecto se vacía, salvo que desmarques la opción.</string>
     <string name="privacy_link">Política de privacidad</string>
+    <string name="privacy_url">https://egodivergente.com/noteshot/privacidad/</string>
     <string name="screen_notice_title">Qué ve NoteShot</string>
     <string name="screen_notice_once">Para capturar, NoteShot ve toda tu pantalla, también otras apps y lo que muestren de ti.\n\nSolo captura cuando tú lo pides, y el acceso termina con cada captura. La imagen se guarda en este móvil y se copia al portapapeles. No se envía a ningún sitio si no la compartes.</string>
     <string name="screen_notice_session">Para capturar, NoteShot ve toda tu pantalla, también otras apps y lo que muestren de ti.\n\nSolo captura cuando tú lo pides. El acceso sigue activo entre capturas hasta que pulses Detener. La imagen se guarda en este móvil y se copia al portapapeles. No se envía a ningún sitio si no la compartes.</string>

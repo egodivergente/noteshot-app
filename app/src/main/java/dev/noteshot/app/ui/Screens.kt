@@ -379,13 +379,14 @@ private fun HowToDialog(onDismiss: () -> Unit, onEnableHandle: () -> Unit) {
                             .padding(vertical = 16.dp),
                     )
                 }
+                val privacyUrl = stringResource(R.string.privacy_url)
                 Text(
                     stringResource(R.string.privacy_link),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { runCatching { uriHandler.openUri("https://egodivergente.com/noteshot/privacidad/") } }
+                        .clickable { runCatching { uriHandler.openUri(privacyUrl) } }
                         .padding(vertical = 16.dp),
                 )
                 Text(

@@ -194,6 +194,7 @@
     <string name="how_to_data_title">5. Everything stays on your phone</string>
     <string name="how_to_data_body">Saving also copies the screenshot to the clipboard. Exporting empties the project, unless you untick the option.</string>
     <string name="privacy_link">Privacy policy</string>
+    <string name="privacy_url">https://egodivergente.com/noteshot/privacidad/#en</string>
     <string name="screen_notice_title">What NoteShot can see</string>
     <string name="screen_notice_once">To take a screenshot, NoteShot sees your whole screen, including other apps and any private information on it.\n\nIt only captures when you ask, and access ends after each screenshot. The image is saved on this phone and copied to the clipboard. It is not sent anywhere unless you share it.</string>
     <string name="screen_notice_session">To take a screenshot, NoteShot sees your whole screen, including other apps and any private information on it.\n\nIt only captures when you ask. Access stays on between screenshots until you tap Stop. The image is saved on this phone and copied to the clipboard. It is not sent anywhere unless you share it.</string>
