@@ -16,6 +16,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -208,6 +209,16 @@ class ProjectRepository(private val root: File) {
         prunePieces(projectId, captureId, emptySet())
     }
 
+    /**
+     * Whether the capture holds nothing but the screen as it was taken: never saved from the editor
+     * and without a caption. Only then may leaving its first editor take it away.
+     */
+    fun isUntouched(projectId: String, captureId: String): Boolean {
+        if (File(projectDir(projectId), "$captureId.png").exists()) return false
+        val data = loadCapture(projectId, captureId) ?: return true
+        return data.layers.isEmpty() && data.caption.isEmpty()
+    }
+
     // ---- selection pieces ----
 
     fun writePiece(projectId: String, captureId: String, key: String, bitmap: Bitmap) =
@@ -243,6 +254,10 @@ class ProjectRepository(private val root: File) {
         }
     }.getOrNull()
 
+    /** Whether an editor left marks or a caption that are not saved, and so not in an export either. */
+    fun hasDraft(projectId: String, captureId: String): Boolean =
+        File(projectDir(projectId), "$captureId.draft.json").exists()
+
     fun clearDraft(projectId: String, captureId: String) {
         File(projectDir(projectId), "$captureId.draft.json").delete()
     }
@@ -251,18 +266,22 @@ class ProjectRepository(private val root: File) {
 
     private fun projectDir(projectId: String): File = File(root, projectId).also { it.mkdirs() }
 
-    private fun writePng(target: File, bitmap: Bitmap) {
-        val tmp = File(target.parentFile, target.name + ".tmp")
-        FileOutputStream(tmp).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        if (!tmp.renameTo(target)) {
-            tmp.copyTo(target, overwrite = true)
-            tmp.delete()
-        }
+    private fun writePng(target: File, bitmap: Bitmap) = replace(target) { out ->
+        // compress() answers false instead of throwing when it runs out of space.
+        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) throw IOException("PNG not written")
     }
 
-    private fun writeAtomic(target: File, bytes: ByteArray) {
+    private fun writeAtomic(target: File, bytes: ByteArray) = replace(target) { it.write(bytes) }
+
+    /** Writes next to [target] and takes its place only once complete, so a failure leaves the old file. */
+    internal fun replace(target: File, write: (FileOutputStream) -> Unit) {
         val tmp = File(target.parentFile, target.name + ".tmp")
-        tmp.writeBytes(bytes)
+        try {
+            FileOutputStream(tmp).use(write)
+        } catch (e: IOException) {
+            tmp.delete()
+            throw e
+        }
         if (!tmp.renameTo(target)) {
             tmp.copyTo(target, overwrite = true)
             tmp.delete()

@@ -44,7 +44,7 @@ Play pide una descripción y un vídeo por cada tipo.
 ### `mediaProjection`: la captura
 
 - **Caso de uso**: capturas de pantalla que pide la persona.
-- **Qué hace**: la persona inicia una sesión o pide una captura y acepta el diálogo de Android. NoteShot toma una o varias imágenes para anotarlas y exportarlas en orden. Mantiene una sola proyección entre tomas si se ha elegido conservar la sesión. La notificación y la app permiten detenerla. No graba vídeo ni audio, y todo se procesa en el dispositivo.
+- **Qué hace**: la persona inicia una sesión o pide una captura y acepta el diálogo de Android. NoteShot toma una o varias imágenes para anotarlas y exportarlas en orden. Si se inicia una sesión, mantiene una sola proyección entre tomas hasta que la persona pulsa Detener; viene así de serie y se puede desactivar. La notificación y la app permiten detenerla. No graba vídeo ni audio, y todo se procesa en el dispositivo.
 - **Si se aplaza**: la pantalla puede cambiar antes de la captura y la persona perdería lo que quería documentar.
 - **Si se interrumpe**: se pierde la toma pendiente y hay que autorizar otra sesión. Lo ya guardado permanece.
 - **Vídeo**: <https://egodivergente.com/noteshot/play/captura.mp4>
@@ -59,7 +59,7 @@ Play pide una descripción y un vídeo por cada tipo.
 
 ### Las mismas respuestas en inglés
 
-**mediaProjection.** User-requested screenshots. The user starts a session or asks for a capture and accepts the Android dialog. NoteShot takes one or more images to annotate and export in order, and keeps a single projection between captures only if the user chose to keep the session open. It can be stopped from the notification or the app. It records no video or audio, and everything is processed on the device. *If deferred*, the screen may change and the user loses what they wanted to document. *If interrupted*, the pending capture is lost and a new session must be authorised; saved images remain.
+**mediaProjection.** User-requested screenshots. The user starts a session or asks for a capture and accepts the Android dialog. NoteShot takes one or more images to annotate and export in order, and keeps a single projection between captures until the user taps Stop; this is the default and can be turned off. It can be stopped from the notification or the app. It records no video or audio, and everything is processed on the device. *If deferred*, the screen may change and the user loses what they wanted to document. *If interrupted*, the pending capture is lost and a new session must be authorised; saved images remain.
 
 **specialUse.** Floating edge handle that the user turns on to take screenshots while using other apps. It keeps the handle within reach and opens the gesture pad only when asked. It is off by default and can be turned off in NoteShot or with "Hide" in its notification. Taking a screenshot requires its own authorisation. No other service type describes a floating control. *If deferred*, the control would be missing right after switching apps, when it is needed. *If interrupted*, the handle disappears and the gesture in progress is lost.
 

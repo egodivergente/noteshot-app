@@ -15,7 +15,7 @@ Cómo funciona
 4. Empieza de cero: al exportar, el proyecto se vacía para que nada se acumule. Si quieres conservar las capturas, desmarca la casilla.
 
 Preparado para tu asistente de IA
-• Un asistente que trabaja con archivos: el ZIP. Lleva las marcas como datos, un recorte ampliado de cada una y una nota que explica qué está viendo.
+• Un asistente que trabaja con archivos: el ZIP. Lleva las marcas como datos, recortes ampliados de lo que señalan y una nota que explica qué está viendo.
 • Un chat en el móvil: «Compartir imágenes con notas» las envía en orden, con tus notas como mensaje.
 • Muchas capturas: la guía en PDF, en un solo archivo.
 

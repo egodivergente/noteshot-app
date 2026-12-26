@@ -3,13 +3,16 @@
 ## 1.2.0 (2026-12-26)
 
 - Cada número puede llevar su nota. Tócalo para escribirla; viaja con la exportación y sale en la guía en PDF.
-- El ZIP incluye `marcas.json`, con cada marca como dato, y un recorte ampliado de cada una.
+- El ZIP incluye `marcas.json`, con cada marca como dato, y recortes ampliados de lo que señalan.
 - El pie de texto se escribe también dentro del editor.
 - Nota opcional justo después de la captura rápida.
 - El proyecto que creas pasa a ser el activo: las capturas van a donde esperas.
 - Miniaturas nítidas y desde arriba, icono en los proyectos vacíos y fechas que caben en móviles estrechos.
 - Aviso de lo que puede ver la app antes de capturar y enlace a la política de privacidad.
 - El tirador lateral vuelve por sí solo después de cada captura.
+- Una captura guardada ya no se borra al cerrar un editor que quedó abierto, y cada captura nueva abre el suyo.
+- Al descartar, lo descartado no reaparece. Si falta espacio al guardar, se conserva la imagen anterior.
+- Las capturas con marcas sin guardar no se borran al exportar.
 
 ## 1.1.3 (2026-12-25)
 

@@ -263,4 +263,16 @@ class EditorModelTest {
         val old = """{"id":2,"text":"hola","x":1.0,"y":2.0,"color":-1,"size":20.0}"""
         assertEquals(0f, Json.decodeFromString(TextLayer.serializer(), old).wrap, 0f)
     }
+
+    @Test
+    fun whatChangesWhileSavingIsStillUnsaved() {
+        val m = EditorModel()
+        m.add(MarkerLayer(1, 10f, 10f, 5f))
+        val written = m.layers
+        m.add(MarkerLayer(2, 20f, 20f, 5f))
+        m.markSaved(written)
+        assertTrue(m.isDirty)
+        m.undo()
+        assertFalse(m.isDirty)
+    }
 }

@@ -98,6 +98,7 @@
     <string name="zoom_reset">Fit</string>
     <string name="crop_clear">Remove crop</string>
     <string name="import_failed">Could not open the image.</string>
+    <string name="import_partial">Added %1$d of %2$d images.</string>
 
     <string name="select_lasso">Lasso</string>
     <string name="select_rect">Rectangle</string>

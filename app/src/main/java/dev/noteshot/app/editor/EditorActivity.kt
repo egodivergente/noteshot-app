@@ -38,7 +38,7 @@ class EditorActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             NoteShotTheme {
-                EditorScreen(viewModel, onExit = { finish() }, onSaved = ::afterSave)
+                EditorScreen(viewModel, onExit = ::close, onSaved = ::afterSave)
             }
         }
     }
@@ -57,8 +57,11 @@ class EditorActivity : ComponentActivity() {
                 .setPrimaryClip(ClipData.newUri(contentResolver, "NoteShot", uri))
             Toast.makeText(this, R.string.editor_saved_copied, Toast.LENGTH_SHORT).show()
         }
-        finish()
+        close()
     }
+
+    /** A new capture also leaves Recents: from there it would open again as if it had just been taken. */
+    private fun close() = if (isTaskRoot) finishAndRemoveTask() else finish()
 
     override fun onStart() {
         super.onStart()
@@ -82,8 +85,9 @@ class EditorActivity : ComponentActivity() {
                 .putExtra(EXTRA_CAPTURE_ID, captureId)
                 .putExtra(EXTRA_IS_NEW, isNew)
                 .apply {
-                    // New captures get their own task so closing returns to the previous app.
-                    if (isNew) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    // New captures get their own task so closing returns to the previous app. One each:
+                    // otherwise an editor left open would come to the front instead of this capture.
+                    if (isNew) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
                 }
     }
 }

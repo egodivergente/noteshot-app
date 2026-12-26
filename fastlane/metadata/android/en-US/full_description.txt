@@ -10,12 +10,12 @@ What it is for
 
 How it works
 1. Capture with the optional edge handle, the Quick Settings tile or by sharing images.
-2. Mark up with an arrow, frame, number, text, pen or a mosaic that hides data. Every number can carry its own note.
+2. Mark up with an arrow, box, number, text, pen or a mosaic that hides data. Every number can carry its own note.
 3. Export a ZIP with numbered screenshots and your notes, or a PDF guide.
 4. Start fresh: exporting empties the project so nothing piles up. To keep your captures, clear the checkbox.
 
 Ready for your AI assistant
-• An assistant that works with files: the ZIP. It carries your marks as data, an enlarged crop of each one and a note explaining what it is looking at.
+• An assistant that works with files: the ZIP. It carries your marks as data, enlarged crops of what they point at and a note explaining what it is looking at.
 • A chat on your phone: "Share images with notes" sends them in order, with your notes as the message.
 • Many captures: the PDF guide, in a single file.
 

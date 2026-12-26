@@ -97,6 +97,7 @@
     <string name="zoom_reset">Ajustar</string>
     <string name="crop_clear">Quitar recorte</string>
     <string name="import_failed">No se pudo abrir la imagen.</string>
+    <string name="import_partial">Añadidas %1$d de %2$d imágenes.</string>
 
     <string name="select_lasso">Lazo</string>
     <string name="select_rect">Rectángulo</string>

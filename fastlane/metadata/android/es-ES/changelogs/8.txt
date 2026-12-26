@@ -1,4 +1,4 @@
 • Escribe una nota en cada número y expórtala con la captura.
-• El ZIP lleva las marcas como datos y un recorte ampliado de cada una.
+• El ZIP lleva las marcas como datos y recortes ampliados de lo que señalan.
 • Pie de texto dentro del editor y nota opcional tras la captura rápida.
 • Miniaturas más nítidas y el proyecto que creas pasa a ser el activo.

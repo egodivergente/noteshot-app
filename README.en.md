@@ -16,7 +16,7 @@
 It was born to review app design on a phone: capture the screens, point at what is wrong and hand it all to a person or an AI agent to fix. It works for anything that needs several screenshots in order: reporting a bug with the exact steps, showing someone how to do something or keeping the screens of a procedure.
 
 1. **Capture** consecutive screens with the edge handle, the Quick Settings tile or by sharing images.
-2. **Mark up** what matters: arrow, frame, number, text, pen or a mosaic to hide data. Every number can carry **its own note**.
+2. **Mark up** what matters: arrow, box, number, text, pen or a mosaic to hide data. Every number can carry **its own note**.
 3. **Export** an ordered ZIP that an AI understands on its own, a PDF guide, or the images with your notes as the message.
 4. **Start fresh:** exporting empties the project so captures do not pile up. To keep them, clear the checkbox in the export sheet.
 

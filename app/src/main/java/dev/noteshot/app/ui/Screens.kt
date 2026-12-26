@@ -536,7 +536,7 @@ fun ProjectScreen(
             val count = vm.saveExportTo(project.id, uri, delete)
             val message = when {
                 count == null -> context.getString(R.string.export_failed)
-                delete -> context.resources.getQuantityString(R.plurals.export_saved_deleted, count, count)
+                count > 0 -> context.resources.getQuantityString(R.plurals.export_saved_deleted, count, count)
                 else -> context.getString(R.string.export_saved)
             }
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()

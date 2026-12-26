@@ -152,8 +152,10 @@ fun EditorScreen(vm: EditorViewModel, onExit: () -> Unit, onSaved: () -> Unit) {
     var captionFocused by remember { mutableStateOf(false) }
 
     val requestClose: () -> Unit = {
-        vm.commitText()
-        if (vm.dirty) confirmDiscard = true else vm.discard(onExit)
+        if (!vm.saving) {
+            vm.commitText()
+            if (vm.dirty) confirmDiscard = true else vm.discard(onExit)
+        }
     }
     BackHandler { requestClose() }
 
@@ -188,6 +190,8 @@ fun EditorScreen(vm: EditorViewModel, onExit: () -> Unit, onSaved: () -> Unit) {
             ToolOptions(vm, haptics)
             if (!writing) ToolBar(vm, haptics)
         }
+        // Whatever were drawn while the image is being written would be left out of it.
+        if (vm.saving) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } })
     }
 
     if (confirmDiscard) {

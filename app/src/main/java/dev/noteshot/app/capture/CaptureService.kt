@@ -359,6 +359,7 @@ class CaptureService : Service() {
                     app.repo.saveFlattened(data.projectId, data.id, bitmap)
                     app.repo.saveCapture(data)
                 }.isSuccess
+                if (!saved) app.repo.deleteCapture(data.projectId, data.id) // no half-written capture
                 bitmap.recycle()
                 withContext(Dispatchers.Main) {
                     if (saved) {

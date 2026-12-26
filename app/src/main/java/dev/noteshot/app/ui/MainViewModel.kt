@@ -114,7 +114,10 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
 
     fun deleteCapture(projectId: String, captureId: String) = io { repo.deleteCapture(projectId, captureId) }
 
-    /** Captures written into the last shared export: the only ones the confirmation may delete. */
+    /**
+     * Captures written into the last shared export: the only ones the confirmation may delete. One
+     * with marks still unsaved in the editor is left out, because the export does not have them.
+     */
     var sharedCaptureIds by mutableStateOf<List<String>>(emptyList())
         private set
 
@@ -122,7 +125,7 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
     fun deleteSharedCaptures(projectId: String) {
         val ids = sharedCaptureIds
         sharedCaptureIds = emptyList()
-        io { ids.forEach { id -> runCatching { repo.deleteCapture(projectId, id) } } }
+        io { ids.filterNot { repo.hasDraft(projectId, it) }.forEach { id -> runCatching { repo.deleteCapture(projectId, id) } } }
     }
 
     fun imageFile(projectId: String, captureId: String): File = repo.imageFile(projectId, captureId)
@@ -172,7 +175,8 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
                 File(dir, ExportNaming.imageName(i + 1)).also { repo.imageFile(projectId, capture.id).copyTo(it, overwrite = true) }
             }
             runCatching { repo.markExported(projectId, System.currentTimeMillis()) }
-            withContext(Dispatchers.Main) { sharedCaptureIds = captures.map { it.id } }
+            val complete = captures.map { it.id }.filterNot { repo.hasDraft(projectId, it) }
+            withContext(Dispatchers.Main) { sharedCaptureIds = complete }
             val numberNotes = captures.map { Marks.of(it.layers, it.width, it.height).numberNotes }
             ImageShare(files, ExportNaming.shareText(header(captures.size), captures.map { it.caption }, numberNotes))
         }.onFailure { dir.listFiles()?.forEach { it.delete() } } // no partial copies left in the cache
@@ -195,15 +199,17 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
                 .onFailure { file.delete() } // no partial file left in the cache
                 .getOrThrow()
             runCatching { repo.markExported(projectId, now) }
-            withContext(Dispatchers.Main) { sharedCaptureIds = captures.map { it.id } }
+            val complete = captures.map { it.id }.filterNot { repo.hasDraft(projectId, it) }
+            withContext(Dispatchers.Main) { sharedCaptureIds = complete }
             file
         }.getOrNull()
     }
 
     /**
      * Writes the export to a document chosen by the user. Here the app does know the file was written,
-     * so with [deleteAfter] exactly the exported captures are removed without asking again.
-     * Returns the number of captures written, or null on failure (nothing is deleted then).
+     * so with [deleteAfter] exactly the exported captures are removed without asking again, except
+     * those with marks still unsaved in the editor. Returns the number of captures removed, or null
+     * on failure (nothing is deleted then).
      */
     suspend fun saveExportTo(projectId: String, uri: Uri, deleteAfter: Boolean): Int? = withContext(Dispatchers.IO) {
         // Phase 1: write. Only a failure here may remove the document (a truncated file must not
@@ -222,8 +228,9 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
         }
         // Phase 2: the file is complete and is never touched again, whatever fails from here on.
         runCatching { repo.markExported(projectId, System.currentTimeMillis()) }
-        if (deleteAfter) written.forEach { runCatching { repo.deleteCapture(projectId, it.id) } }
+        val removable = if (deleteAfter) written.filterNot { repo.hasDraft(projectId, it.id) } else emptyList()
+        removable.forEach { runCatching { repo.deleteCapture(projectId, it.id) } }
         refresh()
-        written.size
+        removable.size
     }
 }

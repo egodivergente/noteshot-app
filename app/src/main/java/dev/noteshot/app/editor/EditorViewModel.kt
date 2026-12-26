@@ -27,6 +27,7 @@ import dev.noteshot.app.model.StrokeLayer
 import dev.noteshot.app.model.TextFit
 import dev.noteshot.app.model.TextLayer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import dev.noteshot.app.model.HoleFill
@@ -137,6 +138,11 @@ class EditorViewModel(
     // Selection tool state.
     val pieceCache = ConcurrentHashMap<String, Bitmap>()
     private val writtenPieceKeys = ConcurrentHashMap.newKeySet<String>()
+
+    /** Last write or removal of the draft; saving and leaving wait for it so it cannot come back. */
+    private var draftJob: Job? = null
+    private var draftOnDisk = false
+    private var discarded = false
     var selMode by mutableStateOf(SelMode.Lasso); private set
     var selTransparent by mutableStateOf(false); private set
     var sel by mutableStateOf<Sel?>(null); private set
@@ -174,6 +180,7 @@ class EditorViewModel(
             model = EditorModel(initial = draft?.layers ?: data.layers, saved = data.layers)
             savedCaption = data.caption
             caption = draft?.caption ?: data.caption
+            draftOnDisk = draft != null
             base = bitmap
             sync()
         }
@@ -761,7 +768,9 @@ class EditorViewModel(
         val snapshot = model.layers
         val newCaption = caption.trim().takeIf { captionChanged }
         saving = true
+        val pendingDraft = draftJob
         viewModelScope.launch(Dispatchers.IO) {
+            pendingDraft?.join()
             CaptureBridge.writeJobs[captureId]?.join()
             val updated = runCatching {
                 // The background write of a new capture may have failed; the base must exist to re-edit.
@@ -789,7 +798,8 @@ class EditorViewModel(
                     savedCaption = updated.caption
                     // Unless it was edited again while saving, the field now reads what is stored.
                     if (newCaption == null || caption.trim() == newCaption) caption = updated.caption
-                    model.markSaved()
+                    draftOnDisk = false
+                    model.markSaved(snapshot)
                     sync()
                     onDone()
                 }
@@ -797,25 +807,45 @@ class EditorViewModel(
         }
     }
 
-    /** Leaves without saving. A capture that was never saved is removed from the project. */
+    /**
+     * Leaves without saving. A new capture nobody worked on is removed from the project; one that
+     * was saved meanwhile (from the project grid, or before Android brought this editor back) stays.
+     */
     fun discard(onDone: () -> Unit) {
+        if (saving || discarded) return
+        discarded = true
+        val pendingDraft = draftJob
         viewModelScope.launch(Dispatchers.IO) {
+            pendingDraft?.join()
             CaptureBridge.writeJobs[captureId]?.join()
             repo.clearDraft(projectId, captureId)
-            if (isNew) repo.deleteCapture(projectId, captureId)
+            if (isNew && repo.isUntouched(projectId, captureId)) repo.deleteCapture(projectId, captureId)
             withContext(Dispatchers.Main) { onDone() }
         }
     }
 
     /** Writes unsaved layers and the caption so they survive process death. Called from onStop. */
     fun persistDraft() {
-        if (base == null || saving) return
+        if (base == null || saving || discarded) return
         commitText()
         commitFloating()
-        if (!model.isDirty && !captionChanged) return
+        val previous = draftJob
+        if (!model.isDirty && !captionChanged) {
+            // Everything was undone: the draft written before would bring it back.
+            if (draftOnDisk) {
+                draftOnDisk = false
+                draftJob = app.appScope.launch {
+                    previous?.join()
+                    repo.clearDraft(projectId, captureId)
+                }
+            }
+            return
+        }
+        draftOnDisk = true
         val snapshot = model.layers
         val draftCaption = caption.takeIf { captionChanged }
-        app.appScope.launch {
+        draftJob = app.appScope.launch {
+            previous?.join()
             runCatching {
                 writePieces(snapshot)
                 repo.writeDraft(projectId, captureId, snapshot, draftCaption)

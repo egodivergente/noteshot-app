@@ -7,9 +7,12 @@ import dev.noteshot.app.model.Pt
 import dev.noteshot.app.model.StrokeLayer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 
 /** What the editor leaves on disk: the draft of unsaved work and the caption of the capture. */
 class ProjectRepositoryTest {
@@ -68,6 +71,46 @@ class ProjectRepositoryTest {
         assertEquals("desde el editor", repo.saveLayers("p", "c", data, layers, "desde el editor").caption)
         assertEquals("", repo.saveLayers("p", "c", data, layers, "").caption)
         assertEquals(layers, repo.loadCapture("p", "c")?.layers)
+    }
+
+    @Test
+    fun onlyACaptureNobodyWorkedOnIsUntouched() {
+        val data = CaptureData("c", "p", 1L, 100, 200)
+        assertTrue(repo.isUntouched("p", "c")) // its background write failed
+        repo.saveCapture(data)
+        assertTrue(repo.isUntouched("p", "c"))
+        repo.setCaption("p", "c", "falta el icono")
+        assertFalse(repo.isUntouched("p", "c"))
+        repo.saveCapture(data.copy(layers = layers))
+        assertFalse(repo.isUntouched("p", "c"))
+        repo.saveCapture(data)
+        File(root, "p/c.png").writeText("saved without marks")
+        assertFalse(repo.isUntouched("p", "c"))
+    }
+
+    @Test
+    fun aDraftIsKnownUntilItIsCleared() {
+        assertFalse(repo.hasDraft("p", "c"))
+        repo.writeDraft("p", "c", layers)
+        assertTrue(repo.hasDraft("p", "c"))
+        repo.clearDraft("p", "c")
+        assertFalse(repo.hasDraft("p", "c"))
+    }
+
+    @Test
+    fun aWriteThatFailsKeepsTheFileThatWasThere() {
+        val file = File(root, "c.png").apply { writeText("good") }
+        val failed = runCatching {
+            repo.replace(file) { out ->
+                out.write("half".toByteArray())
+                throw IOException("disk full")
+            }
+        }
+        assertTrue(failed.isFailure)
+        assertEquals("good", file.readText())
+        assertEquals(listOf("c.png"), root.list()?.toList())
+        repo.replace(file) { it.write("new".toByteArray()) }
+        assertEquals("new", file.readText())
     }
 
     @Test
