@@ -1,0 +1,25 @@
+Captura varias pantallas seguidas, márcalas y expórtalas en orden en un ZIP o un PDF.
+
+NoteShot nació para revisar el diseño de apps en el móvil: capturar las pantallas, señalar lo que falla y compartir el resultado con una persona o con el asistente de IA que elijas. Vale para cualquier cosa que necesite varias capturas ordenadas.
+
+Para qué sirve
+• Desarrollo y diseño: revisa una interfaz y entrega los fallos a un compañero, a un ticket o a un agente.
+• Soporte: reporta un problema con los pasos exactos.
+• Guías y tutoriales: explica a alguien cómo hacer algo.
+• Constancia: guarda en orden las pantallas de un trámite.
+
+Cómo funciona
+1. Captura con el tirador lateral opcional, el mosaico de Ajustes rápidos o compartiendo imágenes.
+2. Marca con flecha, marco, número, texto, lápiz o un mosaico que oculta datos. Cada número puede llevar su propia nota.
+3. Exporta un ZIP con las capturas numeradas y tus notas, o una guía en PDF.
+4. Empieza de cero: al exportar, el proyecto se vacía para que nada se acumule. Si quieres conservar las capturas, desmarca la casilla.
+
+Preparado para tu asistente de IA
+• Un asistente que trabaja con archivos: el ZIP. Lleva las marcas como datos, un recorte ampliado de cada una y una nota que explica qué está viendo.
+• Un chat en el móvil: «Compartir imágenes con notas» las envía en orden, con tus notas como mensaje.
+• Muchas capturas: la guía en PDF, en un solo archivo.
+
+Privacidad
+NoteShot es de código abierto y funciona sin cuenta, sin anuncios, sin analítica y sin permiso de Internet. NoteShot no envía tus imágenes a ninguna IA: tú eliges dónde guardarlas o con qué app compartirlas.
+
+Android te pide permiso antes de capturar la pantalla. Puedes mantener la sesión entre capturas y pulsar Detener al terminar. El tirador lateral pide permiso para mostrarse sobre otras apps. Al guardar desde el editor o con la captura rápida, la imagen también se copia al portapapeles.

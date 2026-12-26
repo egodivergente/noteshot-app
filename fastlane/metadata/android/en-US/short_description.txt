@@ -1,0 +1,1 @@
+Capture several screens, annotate them and export them in order as ZIP or PDF
