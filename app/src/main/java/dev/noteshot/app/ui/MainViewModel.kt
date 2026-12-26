@@ -97,7 +97,8 @@ class MainViewModel(private val app: NoteShotApp) : ViewModel() {
         }
     }
 
-    fun createProject(name: String) = io { repo.createProject(name.trim()) }
+    /** A project made by hand is the one its author is about to use, so the next captures go there. */
+    fun createProject(name: String) = io { repo.setActive(repo.createProject(name.trim()).id) }
 
     fun renameProject(id: String, name: String) = io { repo.renameProject(id, name.trim()) }
 
