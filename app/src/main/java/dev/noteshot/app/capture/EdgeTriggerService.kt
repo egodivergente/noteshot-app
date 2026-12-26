@@ -21,6 +21,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
 import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
@@ -85,16 +86,25 @@ class EdgeTriggerService : Service() {
             return START_NOT_STICKY
         }
 
-        startAsForeground()
+        val canDraw = Settings.canDrawOverlays(this)
+        // The handle goes first: when the system brings the service back on its own, a visible
+        // overlay is what lets it run in the foreground again.
+        if (canDraw) ensureHandleAttached(prefs.current)
+        if (!startAsForeground()) {
+            // The setting stays on, so opening the app puts the handle back.
+            teardownOverlays()
+            CaptureSessionState.setEdgeRunning(false)
+            stopServiceCleanly()
+            return START_NOT_STICKY
+        }
 
-        if (!Settings.canDrawOverlays(this)) {
+        if (!canDraw) {
             prefs.update { it.copy(edgeEnabled = false) }
             CaptureSessionState.setEdgeRunning(false)
             stopServiceCleanly()
             return START_NOT_STICKY
         }
 
-        ensureHandleAttached(prefs.current)
         CaptureSessionState.setEdgeRunning(true)
         startCollectorsIfNeeded()
         return START_STICKY
@@ -343,7 +353,8 @@ class EdgeTriggerService : Service() {
         stopSelf()
     }
 
-    private fun startAsForeground() {
+    /** False when Android does not allow it now (a restart in the background). */
+    private fun startAsForeground(): Boolean {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(
@@ -377,17 +388,24 @@ class EdgeTriggerService : Service() {
             .setOnlyAlertOnce(true)
             .build()
 
-        isForeground = true
-        if (Build.VERSION.SDK_INT >= 34) {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        // Android 12+ throws an IllegalStateException when it refuses a start from the background.
+        isForeground = try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "edge handle not restarted in the background", e)
+            false
         }
+        return isForeground
     }
 
     @Suppress("DEPRECATION")
@@ -661,6 +679,7 @@ class EdgeTriggerService : Service() {
         private const val SAFETY_RESTORE_MS = 4000L
         private const val CHANNEL_ID = "edge_trigger"
         private const val NOTIFICATION_ID = 2
+        private const val TAG = "NoteShot"
 
         fun start(context: Context) {
             val intent = Intent(context, EdgeTriggerService::class.java).setAction(ACTION_START)

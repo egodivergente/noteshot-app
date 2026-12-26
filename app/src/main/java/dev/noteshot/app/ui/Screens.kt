@@ -343,6 +343,7 @@ private fun HowToDialog(onDismiss: () -> Unit, onEnableHandle: () -> Unit) {
         R.string.how_to_session_title to R.string.how_to_session_body,
         R.string.how_to_other_title to R.string.how_to_other_body,
         R.string.how_to_export_title to R.string.how_to_export_body,
+        R.string.how_to_data_title to R.string.how_to_data_body,
     )
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -363,6 +364,15 @@ private fun HowToDialog(onDismiss: () -> Unit, onEnableHandle: () -> Unit) {
                         Text(stringResource(R.string.how_to_promo), style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                Text(
+                    stringResource(R.string.privacy_link),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { runCatching { uriHandler.openUri("https://egodivergente.com/noteshot/privacidad/") } }
+                        .padding(vertical = 16.dp),
+                )
                 Text(
                     "by egodivergente",
                     style = MaterialTheme.typography.labelSmall,

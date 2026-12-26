@@ -42,6 +42,17 @@ class CapturePreferences(context: Context) {
         _settings.value = next
     }
 
+    /** Whether the person already accepted what NoteShot can see, for one capture or for a session. */
+    fun screenNoticeSeen(session: Boolean): Boolean =
+        prefs.getBoolean(if (session) KEY_NOTICE_SESSION else KEY_NOTICE_ONCE, false)
+
+    /** The session notice says everything the single one does, so it covers both. */
+    fun markScreenNoticeSeen(session: Boolean) {
+        val editor = prefs.edit().putBoolean(KEY_NOTICE_ONCE, true)
+        if (session) editor.putBoolean(KEY_NOTICE_SESSION, true)
+        editor.apply()
+    }
+
     private fun read(): CaptureSettings = clamp(
         CaptureSettings(
             edgeEnabled = prefs.getBoolean(KEY_EDGE_ENABLED, false),
@@ -122,5 +133,7 @@ class CapturePreferences(context: Context) {
         const val KEY_HAPTICS = "haptics"
         const val KEY_CROSS_ACTION = "cross_action"
         const val KEY_QUICK_NOTE = "quick_note"
+        const val KEY_NOTICE_ONCE = "screen_notice_once"
+        const val KEY_NOTICE_SESSION = "screen_notice_session"
     }
 }

@@ -7,18 +7,28 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import dev.noteshot.app.NoteShotApp
 import dev.noteshot.app.R
 import dev.noteshot.app.editor.EditorActivity
+import dev.noteshot.app.ui.NoteShotTheme
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /**
  * Transparent activity: either reuses an active [CaptureService] projection session directly or
  * requests MediaProjection consent from the system, then opens the editor once the frame arrives.
+ * The first time, it tells what NoteShot will see and where it is kept before the system asks.
  */
 class CaptureActivity : ComponentActivity() {
 
@@ -27,6 +37,7 @@ class CaptureActivity : ComponentActivity() {
     private var silentSave = false
     private var delayMs = 300L
     private var onTop: (() -> Unit)? = null
+    private var noticeShown by mutableStateOf(false)
 
     private val consent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
@@ -87,14 +98,51 @@ class CaptureActivity : ComponentActivity() {
                     .putExtra(CaptureService.EXTRA_FOR_OVERLAY, false)
                 whenOnTop { startService(serviceIntent) }
             } else {
-                val manager = getSystemService(MediaProjectionManager::class.java)
-                val intent = if (Build.VERSION.SDK_INT >= 34) {
-                    // Ask for the full screen, not a single app window.
-                    manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-                } else {
-                    manager.createScreenCaptureIntent()
+                if (app.prefs.screenNoticeSeen(keepSession)) askConsent() else showNotice()
+            }
+        } else if (savedInstanceState.getBoolean(STATE_NOTICE)) {
+            showNotice()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_NOTICE, noticeShown)
+    }
+
+    private fun askConsent() {
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        consent.launch(
+            if (Build.VERSION.SDK_INT >= 34) {
+                // Ask for the full screen, not a single app window.
+                manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+            } else {
+                manager.createScreenCaptureIntent()
+            },
+        )
+    }
+
+    private fun showNotice() {
+        noticeShown = true
+        setContent {
+            NoteShotTheme {
+                if (noticeShown) {
+                    AlertDialog(
+                        onDismissRequest = ::finish,
+                        title = { Text(stringResource(R.string.screen_notice_title)) },
+                        text = {
+                            Text(stringResource(if (keepSession) R.string.screen_notice_session else R.string.screen_notice_once))
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                noticeShown = false
+                                (application as NoteShotApp).prefs.markScreenNoticeSeen(keepSession)
+                                askConsent()
+                            }) { Text(stringResource(R.string.screen_notice_continue)) }
+                        },
+                        dismissButton = { TextButton(onClick = ::finish) { Text(stringResource(R.string.cancel)) } },
+                    )
                 }
-                consent.launch(intent)
             }
         }
     }
@@ -125,6 +173,7 @@ class CaptureActivity : ComponentActivity() {
 
     companion object {
         private const val FOCUS_TIMEOUT_MS = 1500L
+        private const val STATE_NOTICE = "screen_notice"
 
         const val EXTRA_USE_SESSION = "use_session"
         const val EXTRA_KEEP_SESSION = "keep_session"

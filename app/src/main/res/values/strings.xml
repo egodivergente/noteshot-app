@@ -191,6 +191,13 @@
     <string name="how_to_other_body">Use the Quick Settings tile, or take a normal screenshot and choose Share → NoteShot.</string>
     <string name="how_to_export_title">4. Annotate and send</string>
     <string name="how_to_export_body">Mark what matters, add a caption and export as ZIP or PDF.</string>
+    <string name="how_to_data_title">5. Everything stays on your phone</string>
+    <string name="how_to_data_body">Saving also copies the screenshot to the clipboard. Exporting empties the project, unless you untick the option.</string>
+    <string name="privacy_link">Privacy policy</string>
+    <string name="screen_notice_title">What NoteShot can see</string>
+    <string name="screen_notice_once">To take a screenshot, NoteShot sees your whole screen, including other apps and any private information on it.\n\nIt only captures when you ask, and access ends after each screenshot. The image is saved on this phone and copied to the clipboard. It is not sent anywhere unless you share it.</string>
+    <string name="screen_notice_session">To take a screenshot, NoteShot sees your whole screen, including other apps and any private information on it.\n\nIt only captures when you ask. Access stays on between screenshots until you tap Stop. The image is saved on this phone and copied to the clipboard. It is not sent anywhere unless you share it.</string>
+    <string name="screen_notice_continue">Continue</string>
     <string name="how_to_promo">A whole app to capture? Try APK Explorer →</string>
     <string name="how_to_enable">Turn on handle</string>
     <string name="how_to_ok">Got it</string>
